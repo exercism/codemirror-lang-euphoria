@@ -1,0 +1,497 @@
+// Euphoria grammar for the Lezer parser system, covering Euphoria and Phix.
+//
+// Phix is a reimplementation of Euphoria that keeps about 999 lines in every
+// thousand compiling unchanged, so one grammar reads both and a dialect decides
+// the handful of words where they differ. Phix's own editor takes the same
+// view: it colours Phix files with a syntax definition named `Euphoria.syn`,
+// and this grammar's word lists were read out of it and out of OpenEuphoria's
+// `include/euphoria/keywords.e`.
+//
+// What the dialect actually settles is which words a program may use as names.
+// `label`, `loop`, `entry`, `retry` and `routine` are reserved in Euphoria and
+// ordinary identifiers in Phix; `class`, `struct`, `try`, `catch`, `forward`
+// and `in` are the other way round. Reserving the union would break real files
+// in both languages, so neither dialect sees the other's words.
+//
+// Some things cannot be written down here and are the whole of tokens.ts.
+//
+// **A comment has five spellings.** `--`, `//`, `/* */`, `--/* --*/` and
+// `#[ #]`. The fourth exists so that a region already holding `/* */` comments
+// can be commented out, which is why the two block forms never close each
+// other, and why neither has to nest: a program that needs one comment inside
+// another has the dashed form to reach for, and both corpora use it that way.
+//
+// All five are written out below rather than scanned in tokens.ts, because a
+// tokenizer only gets asked once the ordinary one has come up empty, and `--`
+// is a subtraction the ordinary one is always happy to find.
+//
+// **A hash is a number and a block of assembler.** `#ab` is hexadecimal and
+// `#ilASM{ ... }` holds another language, with its own uses for `[`, `%` and
+// `;`. The brace is what tells them apart, and it lies past the word, so
+// tokens.ts reads ahead before claiming either.
+//
+// **An include names a file, not an expression.** `include std/math.e` has a
+// slash and a dot in it that are not operators, so the path is one token, taken
+// only where the parser can already accept one.
+//
+// **`with` and `without` take the rest of the line.** The clauses are open
+// ended (`with define FOO`, `with warning {none}`, `without inline`,
+// `format PE32`), and a rule that read them as identifiers would eat the first
+// word of the next line, since nothing in this language ends a statement.
+//
+// One thing about the grammar itself is worth saying out loud. A type is an
+// ordinary function that a declaration happens to stand in front of, so
+// `integer i` and `my_colour c` are the same shape and neither word is
+// reserved. Two identifiers in a row is therefore a declaration and one
+// identifier is not, which is the whole of how declarations are told from
+// calls.
+
+@precedence {
+  suffix @left,
+  unary @right,
+  mult @left,
+  add @left,
+  concat @left,
+  compare @left,
+  and @left,
+  xor @left,
+  or @left,
+  conditional @right,
+  named,
+  namespaced,
+  statement
+}
+
+@dialects { euphoria, phix }
+
+@top Script { statement* }
+
+@skip { space | LineComment | BlockComment }
+
+// ── Statements ────────────────────────────────────────────────────────────────
+
+statement[@isGroup=Statement] {
+  AssemblyBlock |
+  AssignStatement |
+  BreakStatement |
+  CallStatement |
+  ClassDefinition |
+  ConstantDeclaration |
+  ContinueStatement |
+  EntryStatement |
+  EnumDeclaration |
+  ExitStatement |
+  FallthruStatement |
+  ForStatement |
+  ForwardDeclaration |
+  GotoStatement |
+  IfStatement |
+  IfdefStatement |
+  IncludeStatement |
+  LabelStatement |
+  LoopStatement |
+  NamespaceStatement |
+  PrintStatement |
+  ReturnStatement |
+  RetryStatement |
+  RoutineDefinition |
+  StructDefinition |
+  SwitchStatement |
+  TryStatement |
+  VariableDeclaration |
+  WhileStatement |
+  WithStatement |
+  ";"
+}
+
+// A file may be included by name or by quoted path, and renamed on the way in
+// so that `math:floor` reaches it.
+IncludeStatement {
+  scope* kw<"include"> (IncludePath | String) (kw<"as"> Namespace)?
+}
+
+WithStatement { (kw<"with"> | kw<"without">) WithBody }
+
+NamespaceStatement { kw<"namespace"> Namespace }
+
+ConstantDeclaration { scope* kw<"constant"> commaSep1<Declarator> }
+
+// `enum X, Y` numbers its members; `enum type flags A, B end type` makes a type
+// out of them, which is Euphoria's way of writing a set of flags.
+EnumDeclaration {
+  scope* kw<"enum"> (kw<"by"> expression)? (
+    kw<"type"> TypeName commaSep1<Declarator> kw<"end"> kw<"type"> |
+    commaSep1<Declarator>
+  )
+}
+
+VariableDeclaration { scope* TypeName commaSep1<Declarator> }
+
+// Phix can declare several names against one value, which is how a routine
+// returning a sequence is unpacked: `integer {w,h} = size()`.
+// A `$` closes a list of constants or enum members without naming one, so that
+// every line above it can end in a comma.
+Declarator { (Sequence | DeclaredName | "$") (("=" | ":=") expression)? }
+
+RoutineDefinition {
+  scope* routineKind RoutineName Parameters
+  statement*
+  kw<"end"> routineKind
+}
+
+// Phix lets a routine be announced before it is written, so that two routines
+// can call each other. There is no body and no `end`.
+ForwardDeclaration { scope* pkw<"forward"> routineKind RoutineName Parameters }
+
+routineKind { kw<"function"> | kw<"procedure"> | kw<"type"> }
+
+// A parameter may be left out, the same way an argument may.
+Parameters { "(" (Parameter? ("," Parameter?)*)? ")" }
+
+Parameter { TypeName DeclaredName ("=" expression)? | DeclaredName ("=" expression)? }
+
+ClassDefinition {
+  scope* pkw<"class"> TypeName (pkw<"extends"> TypeName)?
+  statement*
+  kw<"end"> pkw<"class">
+}
+
+StructDefinition {
+  scope* pkw<"struct"> TypeName (pkw<"extends"> TypeName)?
+  statement*
+  kw<"end"> pkw<"struct">
+}
+
+IfStatement {
+  kw<"if"> expression kw<"then">
+  statement*
+  (kw<"elsif"> expression kw<"then"> statement*)*
+  (kw<"else"> statement*)?
+  kw<"end"> kw<"if">
+}
+
+// The conditional the compiler resolves rather than the program. Its condition
+// is a word the build defines, not a value, so it reads as an ordinary
+// expression and is coloured as one.
+IfdefStatement {
+  kw<"ifdef"> expression kw<"then">
+  statement*
+  (kw<"elsifdef"> expression kw<"then"> statement*)*
+  (kw<"elsedef"> statement*)?
+  kw<"end"> kw<"ifdef">
+}
+
+// Counting, or walking a sequence. The second form is Phix's, and takes the
+// index alongside the item when two names are given.
+ForStatement {
+  kw<"for"> (
+    DeclaredName "=" expression kw<"to"> expression (kw<"by"> expression)? |
+    DeclaredName ("," DeclaredName)* pkw<"in"> expression (pkw<"from"> expression)?
+  )
+  kw<"do">
+  statement*
+  kw<"end"> kw<"for">
+}
+
+WhileStatement {
+  kw<"while"> expression ((kw<"with"> | kw<"without">) ekw<"entry">)? kw<"do">
+  statement*
+  kw<"end"> kw<"while">
+}
+
+LoopStatement {
+  ekw<"loop"> kw<"do">
+  statement*
+  kw<"until"> expression
+  kw<"end"> ekw<"loop">
+}
+
+SwitchStatement {
+  kw<"switch"> expression ((kw<"with"> | kw<"without">) kw<"fallthru">)? kw<"do">?
+  caseClause*
+  kw<"end"> kw<"switch">
+}
+
+caseClause { CaseClause | DefaultClause }
+
+CaseClause { kw<"case"> (kw<"else"> | commaSep1<expression>) (kw<"then"> | ":")? statement* }
+
+DefaultClause { pkw<"default"> ":"? statement* }
+
+TryStatement {
+  pkw<"try">
+  statement*
+  (pkw<"catch"> DeclaredName statement*)?
+  kw<"end"> pkw<"try">
+}
+
+// Five statements end where the line does, and nothing in the language says so.
+// `return` with nothing behind it, and the four that may name a label, are all
+// followed by `end` far more often than by a statement that could have been
+// their operand, so the marker reads one where one could start. The cost is
+// unreachable code directly under a bare `return`, which nobody writes.
+ReturnStatement { kw<"return"> (!statement expression)? }
+
+ExitStatement { kw<"exit"> (!statement String)? }
+
+ContinueStatement { kw<"continue"> (!statement String)? }
+
+BreakStatement { kw<"break"> (!statement String)? }
+
+RetryStatement { ekw<"retry"> (!statement String)? }
+
+FallthruStatement { kw<"fallthru"> }
+
+EntryStatement { ekw<"entry"> }
+
+GotoStatement { kw<"goto"> (String | LabelName) }
+
+LabelStatement { ekw<"label"> String | "::" LabelName }
+
+// `?x` prints x. It is the one statement in the language that is punctuation,
+// and it shares that punctuation with the conditional operator, which is why
+// the two question marks are different tokens; tokens.ts says how they are
+// told apart.
+PrintStatement { PrintQuestion expression }
+
+AssignStatement { assignTarget ("=" | ":=" | AssignOp) expression }
+
+assignTarget { suffixed }
+
+// A statement that is only an expression has to be a call. Anything else is a
+// value computed and thrown away, which neither language has a use for, and a
+// statement that could be a bare name would make `atom x` two of them.
+//
+// The marker settles what a second argument list means. `f(a)(b)` is not
+// something either language can do, but the parser has to choose between
+// closing the statement and reading a call of a call, and closing it would
+// leave `(b)` to be read as a statement of its own.
+CallStatement { !statement CallExpression }
+
+// ── Expressions ───────────────────────────────────────────────────────────────
+
+expression[@isGroup=Expression] {
+  BinaryExpression |
+  ConditionalExpression |
+  UnaryExpression |
+  suffixed
+}
+
+// `cond?a:b`, which shares its colon with a namespace and wins it: a namespace
+// stands in front of a name it was written against, and `a?b:c` was written
+// against the question mark.
+ConditionalExpression { expression !conditional TernaryQuestion expression ":" expression }
+
+BinaryExpression {
+  expression !mult MultOp expression |
+  expression !add AddOp expression |
+  expression !concat ConcatOp expression |
+  expression !compare ("=" | CompareOp | pkw<"in">) expression |
+  expression !and kw<"and"> expression |
+  expression !xor kw<"xor"> expression |
+  expression !or kw<"or"> expression
+}
+
+UnaryExpression { !unary (AddOp | kw<"not">) expression }
+
+suffixed { primary | CallExpression | IndexExpression | FieldExpression }
+
+CallExpression { suffixed !suffix ArgumentList }
+
+// A subscript may name more than one dimension, so `m[y,x]` reaches into a
+// sequence of sequences without the brackets being written twice.
+IndexExpression { suffixed !suffix "[" subscript ("," subscript)* "]" }
+
+subscript { Slice | expression }
+
+FieldExpression { suffixed !suffix "." PropertyName }
+
+Slice { expression? ".." expression }
+
+// An argument may be left out and its default taken, which is written as
+// nothing between two commas.
+ArgumentList { "(" (Argument? ("," Argument?)*)? ")" }
+
+// Phix lets a call name the parameter it is filling, which is the only place
+// `:=` appears.
+Argument { ArgumentName ":=" expression | expression }
+
+primary {
+  name |
+  Character |
+  Number |
+  ParenExpression { "(" expression ")" } |
+  String |
+  "$"
+}
+
+name { builtin | builtinType | QualifiedName | Sequence | VariableName }
+
+// A sequence literal, and the thing a routine's several results are unpacked
+// into. Phix writes the types in that second use, so an element is a value or a
+// declaration and the grammar cannot tell which until the brace closes.
+Sequence { "{" (sequenceItem ("," sequenceItem)*)? "}" }
+
+sequenceItem { Discard | TypedElement | expression }
+
+// The element of an unpacking that is not wanted. `{?,?,c} = f()` takes the
+// third result and drops the rest.
+Discard { PrintQuestion }
+
+TypedElement { TypeName DeclaredName }
+
+QualifiedName { Namespace ":" (VariableName | builtin | builtinType) }
+
+// ── Names ─────────────────────────────────────────────────────────────────────
+
+ArgumentName { identifier }
+LabelName { identifier }
+Namespace { !namespaced identifier }
+PropertyName { identifier }
+RoutineName { declarable }
+VariableName { !named identifier }
+
+// What a program may call something. Both standard libraries define routines
+// over the names of the runtime's own, so `function insert` and `sequence
+// length` have to be readable, and a name being declared is the one place
+// where no other reading is possible.
+DeclaredName { declarable }
+
+declarable { identifier | builtin | builtinType }
+
+// A type is a name like any other, and the builtin ones are functions a
+// declaration is allowed to stand in front of.
+TypeName { (Namespace ":")? (identifier | builtinType) }
+
+// ── Words ─────────────────────────────────────────────────────────────────────
+
+scope {
+  kw<"export"> |
+  kw<"global"> |
+  kw<"public"> |
+  ekw<"override"> |
+  pkw<"abstract"> |
+  pkw<"dynamic"> |
+  pkw<"final"> |
+  pkw<"local"> |
+  pkw<"nested"> |
+  pkw<"nullable"> |
+  pkw<"private"> |
+  pkw<"static"> |
+  pkw<"virtual">
+}
+
+kw<term> { @specialize[@name={term}]<identifier, term> }
+ekw<term> { @specialize[@name={term}, @dialect=euphoria]<identifier, term> }
+pkw<term> { @specialize[@name={term}, @dialect=phix]<identifier, term> }
+
+commaSep1<content> { content ("," content)* }
+
+// ── Tokens ────────────────────────────────────────────────────────────────────
+
+@tokens {
+  space { $[ \t\r\n]+ }
+
+  LineComment { ("--" | "//" | "#!") ![\n]* }
+
+  BlockComment { ("--/*" | "/*") starRest | "#[" hashRest }
+
+  // Each closer, read as the machine that looks for it: stay in the body until
+  // the first character of the closer turns up, and fall back into the body
+  // from wherever the rest of it fails to follow.
+  //
+  // A dashed comment is shut by `--*/` and equally by a bare `*/`, which is
+  // one scanner because the first ends with the second. Both are written, and
+  // in Phix's own source the bare one outnumbers nothing: `--/**/` in front of
+  // a line is how a file says this line is code here and a comment in
+  // Euphoria.
+  starRest { ![*] starRest | "*" starSeen }
+  starSeen { "/" | "*" starSeen | ![/*] starRest }
+
+  hashRest { ![#] hashRest | "#" hashSeen }
+  hashSeen { "]" | "#" hashSeen | ![\]#] hashRest }
+
+  identifier { $[a-zA-Z_] $[a-zA-Z_0-9]* }
+
+  // A dot needs one digit behind it, so that `1..5` is a number, a range and a
+  // number rather than two numbers with a dot between them.
+  Number {
+    "#" $[0-9a-fA-F_]+ |
+    "0" $[xX] $[0-9a-fA-F_]+ |
+    "0" $[bB] $[01_]+ |
+    "0" $[oO] $[0-7_]+ |
+    "0" $[dD] $[0-9_]+ |
+    $[0-9] $[0-9_]* ("." $[0-9] $[0-9_]*)? ($[eE] $[+\-]? $[0-9]+)?
+  }
+
+  Character { "'" ("\\" ![\n] | ![\\'\n])* "'" }
+
+  "(" ")" "[" "]" "{" "}"
+
+  "::" ".." ":=" ":" "." "," ";" "$"
+
+  "="
+
+  CompareOp { "==" | "!=" | "<" | "<=" | ">" | ">=" }
+
+  AssignOp { "+=" | "-=" | "*=" | "/=" | "&=" }
+
+  AddOp { "+" | "-" }
+
+  MultOp { "*" | "/" }
+
+  ConcatOp { "&" }
+
+  // A dashed block comment opens with something a line comment would otherwise
+  // take, and only the block form knows where it ends. A comment beats an
+  // operator for the same reason: `--` and `//` each start with one.
+  @precedence {
+    BlockComment, LineComment, AddOp, MultOp, Number, "::", "..", ":=", ".", ":"
+  }
+}
+
+@external tokens strings from "./tokens" { String }
+
+@external tokens assembly from "./tokens" { AssemblyBlock }
+
+@external tokens lineTail from "./tokens" { IncludePath, WithBody }
+
+@external tokens question from "./tokens" { PrintQuestion, TernaryQuestion }
+
+builtin { @specialize[@name=Builtin]<identifier,
+  "abort" | "and_bits" | "and_bitsu" | "append" | "arctan" |
+  "atom_to_float32" | "atom_to_float64" | "atom_to_float80" | "bk_color" |
+  "c_func" | "c_proc" | "call" | "call_func" | "call_proc" | "chdir" |
+  "clear_screen" | "close" | "columnize" | "command_line" | "compare" |
+  "cos" | "date" | "define_c_func" | "define_c_proc" | "define_c_var" |
+  "delete" | "delete_routine" | "equal" | "ffree" | "find" |
+  "float32_to_atom" | "float64_to_atom" | "float80_to_atom" | "floor" |
+  "flush" | "free" | "free_console" | "get_key" | "get_position" |
+  "get_proc_address" | "getc" | "getenv" | "gets" | "hash" | "head" | "iff" |
+  "iif" | "include_paths" | "insert" | "instance" | "join" | "length" |
+  "ln" | "lock_file" | "log" | "machine_bits" | "machine_func" |
+  "machine_proc" | "machine_word" | "match" | "max" | "mem_copy" |
+  "mem_set" | "min" | "not_bits" | "not_bitsu" | "open" | "open_dll" |
+  "option_switches" | "or_bits" | "or_bitsu" | "peek" | "peek1s" | "peek1u" |
+  "peek2s" | "peek2u" | "peek4s" | "peek4u" | "peek8s" | "peek8u" |
+  "peekNS" | "peek_longs" | "peek_longu" | "peek_pointer" | "peek_string" |
+  "peekns" | "peeknu" | "peeks" | "pixel" | "platform" | "poke" | "poke1" |
+  "poke2" | "poke4" | "poke8" | "pokeN" | "poke_long" | "poke_pointer" |
+  "poken" | "position" | "power" | "prepend" | "print" | "printf" |
+  "product" | "puts" | "rand" | "remainder" | "remove" | "repeat" |
+  "repeatch" | "replace" | "rfind" | "rmatch" | "rmdr" | "routine_id" |
+  "seek" | "set_rand" | "sin" | "sizeof" | "sleep" | "splice" | "split" |
+  "sprint" | "sprintf" | "sq_add" | "sq_div" | "sq_mul" | "sq_sub" |
+  "sq_uminus" | "sqrt" | "sum" | "system" | "system_exec" | "tail" | "tan" |
+  "task_clock_start" | "task_clock_stop" | "task_create" | "task_list" |
+  "task_schedule" | "task_self" | "task_status" | "task_suspend" |
+  "task_yield" | "text_color" | "throw" | "time" | "trace" | "unlock_file" |
+  "version" | "wait_key" | "where" | "xor_bits" | "xor_bitsu"
+> }
+
+builtinType { @specialize[@name=BuiltinType]<identifier,
+  "atom" | "bool" | "boolean" | "complex" | "int" | "integer" | "lambda" |
+  "number" | "object" | "seq" | "sequence" | "string" | "timedate"
+> }
+
+@detectDelim

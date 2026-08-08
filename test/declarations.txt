@@ -1,0 +1,80 @@
+# Variables and constants
+
+
+integer i = 0, j
+sequence s = {1,2,3}
+constant PI = 3.14159
+atom x
+
+==>
+
+Script(VariableDeclaration(TypeName(BuiltinType),Declarator(DeclaredName,"=",Number),",",Declarator(DeclaredName)),VariableDeclaration(TypeName(BuiltinType),Declarator(DeclaredName,"=",Sequence("{",Number,",",Number,",",Number,"}"))),ConstantDeclaration(constant,Declarator(DeclaredName,"=",Number)),VariableDeclaration(TypeName(BuiltinType),Declarator(DeclaredName)))
+
+# A type is an ordinary name
+
+
+my_colour c = red
+global integer count = 0
+
+==>
+
+Script(VariableDeclaration(TypeName,Declarator(DeclaredName,"=",VariableName)),VariableDeclaration(global,TypeName(BuiltinType),Declarator(DeclaredName,"=",Number)))
+
+# Routines
+
+
+function add(integer a, integer b = 1)
+    return a+b
+end function
+
+public procedure show(sequence lines)
+    puts(1,lines)
+end procedure
+
+==>
+
+Script(RoutineDefinition(function,RoutineName,Parameters("(",Parameter(TypeName(BuiltinType),DeclaredName),",",Parameter(TypeName(BuiltinType),DeclaredName,"=",Number),")"),ReturnStatement(return,BinaryExpression(VariableName,AddOp,VariableName)),end,function),RoutineDefinition(public,procedure,RoutineName,Parameters("(",Parameter(TypeName(BuiltinType),DeclaredName),")"),CallStatement(CallExpression(Builtin,ArgumentList("(",Argument(Number),",",Argument(VariableName),")"))),end,procedure))
+
+# A type definition is a routine with a body
+
+
+type even(integer n)
+    return remainder(n,2)=0
+end type
+
+==>
+
+Script(RoutineDefinition(type,RoutineName,Parameters("(",Parameter(TypeName(BuiltinType),DeclaredName),")"),ReturnStatement(return,BinaryExpression(CallExpression(Builtin,ArgumentList("(",Argument(VariableName),",",Argument(Number),")")),"=",Number)),end,type))
+
+# Enumerations
+
+
+enum RED, GREEN, BLUE
+public enum by 2 LOW = 1, HIGH
+
+==>
+
+Script(EnumDeclaration(enum,Declarator(DeclaredName),",",Declarator(DeclaredName),",",Declarator(DeclaredName)),EnumDeclaration(public,enum,by,Number,Declarator(DeclaredName,"=",Number),",",Declarator(DeclaredName)))
+
+# Including a file
+
+
+include std/math.e
+include arwen.ew as arwen
+include "a path with spaces.e"
+
+==>
+
+Script(IncludeStatement(include,IncludePath),IncludeStatement(include,IncludePath,as,Namespace),IncludeStatement(include,String))
+
+# Declarations may shadow the runtime's own names
+
+
+function insert(sequence s, object what)
+    return append(s,what)
+end function
+
+==>
+
+Script(RoutineDefinition(function,RoutineName(Builtin),Parameters("(",Parameter(TypeName(BuiltinType),DeclaredName),",",Parameter(TypeName(BuiltinType),DeclaredName),")"),ReturnStatement(return,CallExpression(Builtin,ArgumentList("(",Argument(VariableName),",",Argument(VariableName),")"))),end,function))
+

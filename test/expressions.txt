@@ -1,0 +1,56 @@
+# Arithmetic and comparison
+
+
+x = a+b*c
+flag = a<=b and not c
+joined = one & two
+
+==>
+
+Script(AssignStatement(VariableName,"=",BinaryExpression(VariableName,AddOp,BinaryExpression(VariableName,MultOp,VariableName))),AssignStatement(VariableName,"=",BinaryExpression(BinaryExpression(VariableName,CompareOp,VariableName),and,UnaryExpression(not,VariableName))),AssignStatement(VariableName,"=",BinaryExpression(VariableName,ConcatOp,VariableName)))
+
+# Reaching into a sequence
+
+
+first = s[1]
+middle = s[2..$]
+cell = grid[y,x]
+
+==>
+
+Script(AssignStatement(VariableName,"=",IndexExpression(VariableName,"[",Number,"]")),AssignStatement(VariableName,"=",IndexExpression(VariableName,"[",Slice(Number,"..","$"),"]")),AssignStatement(VariableName,"=",IndexExpression(VariableName,"[",VariableName,",",VariableName,"]")))
+
+# Calling
+
+
+n = length(s)
+r = printf(1,"%d\n",{n})
+handled = window.handler(id)
+
+==>
+
+Script(AssignStatement(VariableName,"=",CallExpression(Builtin,ArgumentList("(",Argument(VariableName),")"))),AssignStatement(VariableName,"=",CallExpression(Builtin,ArgumentList("(",Argument(Number),",",Argument(String),",",Argument(Sequence("{",VariableName,"}")),")"))),AssignStatement(VariableName,"=",CallExpression(FieldExpression(VariableName,".",PropertyName),ArgumentList("(",Argument(VariableName),")"))))
+
+# Numbers
+
+
+a = 255
+b = #FF
+c = 0x1F
+d = 0b1010
+e = 1.5e10
+f = 'q'
+
+==>
+
+Script(AssignStatement(VariableName,"=",Number),AssignStatement(VariableName,"=",Number),AssignStatement(VariableName,"=",Number),AssignStatement(VariableName,"=",Number),AssignStatement(VariableName,"=",Number),AssignStatement(VariableName,"=",Character))
+
+# Namespaces
+
+
+m = math:floor(x)
+
+==>
+
+Script(AssignStatement(VariableName,"=",CallExpression(QualifiedName(Namespace,":",Builtin),ArgumentList("(",Argument(VariableName),")"))))
+

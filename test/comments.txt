@@ -1,0 +1,53 @@
+# Line comments
+
+
+x = 1 -- a dash comment
+y = 2 // a slash comment
+
+==>
+
+Script(AssignStatement(VariableName,"=",Number),LineComment,AssignStatement(VariableName,"=",Number),LineComment)
+
+# Block comments
+
+
+/* a block
+   over two lines */
+x = 1
+#[ another spelling #]
+
+==>
+
+Script(BlockComment,AssignStatement(VariableName,"=",Number),BlockComment)
+
+# A dashed block comment is shut by either closer
+
+
+--/* switched off
+integer x = 1
+--*/
+y = 2
+
+==>
+
+Script(BlockComment,AssignStatement(VariableName,"=",Number))
+
+# An empty dashed comment leaves the rest of its line to be read
+
+
+--/**/ integer x = 1
+
+==>
+
+Script(BlockComment,VariableDeclaration(TypeName(BuiltinType),Declarator(DeclaredName,"=",Number)))
+
+# A dash inside an expression is subtraction
+
+
+d = a - b
+e = a-b
+
+==>
+
+Script(AssignStatement(VariableName,"=",BinaryExpression(VariableName,AddOp,VariableName)),AssignStatement(VariableName,"=",BinaryExpression(VariableName,AddOp,VariableName)))
+

@@ -1,0 +1,90 @@
+# Walking a sequence
+
+
+for item in items do
+    ?item
+end for
+
+for i,v in items from 2 do
+    ?v
+end for
+
+==>
+
+Script(ForStatement(for,DeclaredName,in,VariableName,do,PrintStatement(PrintQuestion,VariableName),end,for),ForStatement(for,DeclaredName,",",DeclaredName,in,VariableName,from,Number,do,PrintStatement(PrintQuestion,VariableName),end,for))
+
+# Choosing inside an expression
+
+
+s = iff(flag?"yes":"no")
+
+==>
+
+Script(AssignStatement(VariableName,"=",CallExpression(Builtin,ArgumentList("(",Argument(ConditionalExpression(VariableName,TernaryQuestion,String,":",String)),")"))))
+
+# Unpacking several results at once
+
+
+{integer w, integer h} = size()
+{?,?,third} = triple()
+
+==>
+
+Script(AssignStatement(Sequence("{",TypedElement(TypeName(BuiltinType),DeclaredName),",",TypedElement(TypeName(BuiltinType),DeclaredName),"}"),"=",CallExpression(VariableName,ArgumentList("(",")"))),AssignStatement(Sequence("{",Discard(PrintQuestion),",",Discard(PrintQuestion),",",VariableName,"}"),"=",CallExpression(VariableName,ArgumentList("(",")"))))
+
+# A class
+
+
+class item extends thing
+    integer weight
+end class
+
+==>
+
+Script(ClassDefinition(class,TypeName,extends,TypeName,VariableDeclaration(TypeName(BuiltinType),Declarator(DeclaredName)),end,class))
+
+# Trying
+
+
+try
+    risky()
+catch e
+    ?e
+end try
+
+==>
+
+Script(TryStatement(try,CallStatement(CallExpression(VariableName,ArgumentList("(",")"))),catch,DeclaredName,PrintStatement(PrintQuestion,VariableName),end,try))
+
+# Euphoria's reserved words are ordinary names here
+
+
+integer label = 1
+sequence loop = {}
+object entry = 0
+
+==>
+
+Script(VariableDeclaration(TypeName(BuiltinType),Declarator(DeclaredName,"=",Number)),VariableDeclaration(TypeName(BuiltinType),Declarator(DeclaredName,"=",Sequence("{","}"))),VariableDeclaration(TypeName(BuiltinType),Declarator(DeclaredName,"=",Number)))
+
+# A colon may stand in for `then`
+
+
+switch c
+    case 1: x = 1
+    default: x = 0
+end switch
+
+==>
+
+Script(SwitchStatement(switch,VariableName,CaseClause(case,Number,":",AssignStatement(VariableName,"=",Number)),DefaultClause(default,":",AssignStatement(VariableName,"=",Number)),end,switch))
+
+# Inline assembly is another language
+
+
+#ilASM{ mov eax,[ebx] }
+
+==>
+
+Script(AssemblyBlock)
+

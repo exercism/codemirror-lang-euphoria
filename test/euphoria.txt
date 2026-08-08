@@ -1,0 +1,48 @@
+# A loop with its test at the bottom
+
+
+loop do
+    n += 1
+until n>10
+end loop
+
+==>
+
+Script(LoopStatement(loop,do,AssignStatement(VariableName,AssignOp,Number),until,BinaryExpression(VariableName,CompareOp,Number),end,loop))
+
+# Labels
+
+
+label "outer"
+while 1 do
+    exit "outer"
+end while
+
+==>
+
+Script(LabelStatement(label,String),WhileStatement(while,Number,do,ExitStatement(exit,String),end,while))
+
+# An entry point into a while loop
+
+
+while 1 with entry do
+    n += 1
+entry
+    n = 0
+end while
+
+==>
+
+Script(WhileStatement(while,Number,with,entry,do,AssignStatement(VariableName,AssignOp,Number),EntryStatement(entry),AssignStatement(VariableName,"=",Number),end,while))
+
+# Phix's reserved words are ordinary names here
+
+
+integer class = 1
+sequence try = {}
+object forward = 0
+
+==>
+
+Script(VariableDeclaration(TypeName(BuiltinType),Declarator(DeclaredName,"=",Number)),VariableDeclaration(TypeName(BuiltinType),Declarator(DeclaredName,"=",Sequence("{","}"))),VariableDeclaration(TypeName(BuiltinType),Declarator(DeclaredName,"=",Number)))
+

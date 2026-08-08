@@ -1,0 +1,183 @@
+# @codincod/codemirror-lang-euphoria [![NPM version](https://img.shields.io/npm/v/@codincod/codemirror-lang-euphoria.svg)](https://www.npmjs.org/package/@codincod/codemirror-lang-euphoria)
+
+[ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-euphoria/src/branch/master/CHANGELOG.md) ]
+
+This package implements Euphoria and Phix language support for the
+[CodeMirror](https://codemirror.net/) code editor, using a
+[Lezer](https://lezer.codemirror.net/) grammar written for this package.
+
+Neither language had a grammar anywhere. There is no Lezer parser, no
+tree-sitter grammar and no CodeMirror 5 stream mode for either, so a `.exw` file
+in an editor was plain text, or at best the comments and strings a generic
+fallback could find.
+
+Written in part for [CodinCod](https://codincod.com/), a competitive coding
+platform, where it colours the editor people solve puzzles in.
+
+This code is released under an
+[MIT license](https://codeberg.org/reeven/codemirror-lang-euphoria/src/branch/master/LICENSE).
+
+## Usage
+
+```javascript
+import {EditorView, basicSetup} from "codemirror"
+import {phix} from "@codincod/codemirror-lang-euphoria"
+
+const view = new EditorView({
+  parent: document.body,
+  doc: `include std/math.e
+
+constant NAMES = {"ann","bo","cy"}
+
+function greet(string name, integer times = 1)
+    sequence out = {}
+    for i=1 to times do
+        out = append(out,sprintf("hello, %s",{name}))
+    end for
+    return out
+end function
+
+for name in NAMES do
+    puts(1,join(greet(name),"\\n"))
+end for
+`,
+  extensions: [basicSetup, phix()]
+})
+```
+
+Import `euphoria()` instead for Euphoria. The two are one grammar under two
+dialects; the section below says what the dialect decides.
+
+## One package, two languages
+
+Phix is a reimplementation of Euphoria that keeps roughly 999 lines in every
+thousand compiling unchanged. Phix's own tooling takes the same view: its
+editor colours Phix files with a syntax definition named `Euphoria.syn`, and
+that file, together with OpenEuphoria's `include/euphoria/keywords.e`, is where
+this grammar's word lists were read from.
+
+What the dialect settles is which words a program may use as names, and it
+matters in both directions. `label`, `loop`, `entry`, `retry` and `routine` are
+reserved in Euphoria and ordinary identifiers in Phix; `class`, `struct`, `try`,
+`catch`, `forward`, `default`, `from` and `in` are the other way round.
+Reserving the union would break real files in both languages, so neither
+dialect is shown the other's words.
+
+The dialect also selects the constructs only one of them has. Euphoria gets
+`loop ... until ... end loop`, `label`/`goto` by string, and the `entry` clause
+of a `while`. Phix gets `for x in s`, `class` and `struct`, `try`/`catch`, the
+`cond?a:b` operator, the `?` that discards an element of an unpacking, and
+`#ilASM` blocks.
+
+Everything else is shared and needs no dialect: declarations, routines, `if`,
+`for`, `while`, `switch`, `ifdef`, `enum`, `include`, `with`/`without`, every
+number and string spelling, and all five ways of writing a comment.
+
+## Coverage
+
+Measured on the source of both implementations and on 1735 Rosetta Code
+snippets, counting files that parse with no error node:
+
+| Corpus | Files | Clean |
+| --- | ---: | ---: |
+| Rosetta Code, Euphoria | 270 | 96.67% |
+| Rosetta Code, Phix | 1465 | 90.10% |
+| OpenEuphoria | 467 | 84.80% |
+| Phix | 1506 | 82.14% |
+
+The two implementation corpora are the hard end of the range and are the reason
+they are quoted. They are compilers written in their own language: OpenEuphoria
+holds the interpreter, its standard library and its conformance tests, and the
+Phix tree holds the whole compiler, its builtins and its demos, including files
+that keep C and assembler beside the Phix for reference. Ordinary programs, of
+the kind an editor is usually shown, are the Rosetta rows.
+
+The corpora do not ship with this package. Both are somebody else's, so
+`npm run corpus` takes the path to your own checkout.
+
+## What a tokenizer has to settle
+
+Most of this language can be written down as grammar rules. Four things cannot,
+and they are the whole of `tokens.ts`.
+
+**An include names a file, not an expression.** `include std/math.e` has a
+slash and a dot in it that are not operators, and `include builtins\machine` has
+a backslash. The path is one token, and it is only offered where the parser can
+already take one.
+
+**`with` and `without` take the rest of their line.** The clauses are open
+ended: `with define BITS64`, `with warning {none}`, `without inline`,
+`format PE32`. A rule that read them as a list of identifiers would eat the
+first word of the next line, because nothing in this language terminates a
+statement.
+
+Both of those work by falling back rather than by competing. Lezer stops at the
+first tokenizer that hands the parser something it can use, and the ordinary one
+runs first, so a path would otherwise arrive as the identifier `math` with
+`/std.e` left over. What makes that not happen is that no ordinary token can be
+shifted after `include` or `with`: the parser has nothing to do with the
+identifier, the run carries on, and the line is read instead.
+
+**A hash is a number and a block of assembler.** `#ab` is hexadecimal and
+`#ilASM{ ... }` holds another language, with its own uses for `[`, `%` and `;`.
+The brace is what tells them apart and it lies past the word, so the tokenizer
+reads ahead before claiming either.
+
+**A question mark is a statement and an operator.** `?x` prints x and `a?b:c`
+chooses between b and c. After a statement that was itself an expression both
+are possible, and the line under `?sum(v)` may well open with a `?` of its own,
+which a parser reading it as a conditional would join to the line above. Where
+only one fits, that is the answer; where both do, the one that opens a line is
+the statement, because nobody writes the middle of an expression in the first
+column. A semicolon counts as opening a line, so `x = f(); ?x` reads as two
+statements.
+
+## What the grammar decides
+
+**Two identifiers in a row is a declaration.** A type in these languages is an
+ordinary function that a declaration happens to stand in front of, so `integer i`
+and `my_colour c` are the same shape and neither word is reserved. That is the
+whole of how a declaration is told from a call, and it is why a statement that
+is only an expression has to be a call: a statement that could be a bare name
+would make `atom x` two of them.
+
+**A name being declared may be one the runtime already uses.** Both standard
+libraries define routines over the names of their own runtime, so
+`function insert`, `function get_position` and `sequence length` all have to be
+readable. A name in a declaration is the one place where no other reading is
+possible, so that is where the built-in words step aside.
+
+**Five statements end where their line does, and nothing says so.** `return`,
+and the four that may name a label, all end without an operand often enough that
+the parser has to guess. Each is followed by `end` far more often than by a
+statement that could have been its operand, so a value is read wherever one
+could start. The cost is unreachable code directly under a bare `return`, which
+nobody writes.
+
+**Inside a conditional, `a?b:c` beats `b:c`.** A colon separates a namespace
+from the name it qualifies, and it also separates the two branches of the
+conditional operator, and `a?b:c` is both. The conditional wins, because a
+branch is rarely a qualified name and a qualified name is common everywhere
+else. Outside a conditional nothing changes: `math:floor(x)` reads as it should.
+
+## What the tree does not say
+
+**A block comment does not nest.** Both languages have `--/* --*/` precisely so
+that a region already holding `/* */` comments can be commented out, and both
+corpora use it that way rather than nesting. A dashed comment is shut by `--*/`
+and equally by a bare `*/`, which is one scanner because the first ends with the
+second, and both are common: in Phix's own source `--/**/` in front of a line is
+how a file says *this line is code here and a comment in Euphoria*.
+
+**A call is not made on a value.** `f(a)(b)` does not parse, because closing the
+statement and reading a call of a call are the same two tokens, and closing it
+would leave `(b)` to be read as a statement of its own. Neither language can
+call the result of a call, so nothing is lost.
+
+**`iff(cond?a,b)` is not read.** Phix will take a comma in place of the colon
+inside `iff`, and inside an argument list that comma is also the separator. The
+colon spelling parses; the comma one does not.
+
+**The top level is looser than a compiler's.** An editor is shown fragments as
+often as whole files, so a bare statement, a lone declaration and a routine cut
+off halfway all parse.

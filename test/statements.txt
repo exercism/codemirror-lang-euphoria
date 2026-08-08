@@ -1,0 +1,81 @@
+# Choosing
+
+
+if a>b then
+    puts(1,"a")
+elsif a=b then
+    puts(1,"same")
+else
+    puts(1,"b")
+end if
+
+==>
+
+Script(IfStatement(if,BinaryExpression(VariableName,CompareOp,VariableName),then,CallStatement(CallExpression(Builtin,ArgumentList("(",Argument(Number),",",Argument(String),")"))),elsif,BinaryExpression(VariableName,"=",VariableName),then,CallStatement(CallExpression(Builtin,ArgumentList("(",Argument(Number),",",Argument(String),")"))),else,CallStatement(CallExpression(Builtin,ArgumentList("(",Argument(Number),",",Argument(String),")"))),end,if))
+
+# Counting and walking
+
+
+for i=1 to 10 by 2 do
+    ?i
+end for
+
+while more do
+    n += 1
+end while
+
+==>
+
+Script(ForStatement(for,DeclaredName,"=",Number,to,Number,by,Number,do,PrintStatement(PrintQuestion,VariableName),end,for),WhileStatement(while,VariableName,do,AssignStatement(VariableName,AssignOp,Number),end,while))
+
+# Switching
+
+
+switch op do
+    case 1,2 then
+        x = 1
+    case else
+        x = 0
+end switch
+
+==>
+
+Script(SwitchStatement(switch,VariableName,do,CaseClause(case,Number,",",Number,then,AssignStatement(VariableName,"=",Number)),CaseClause(case,else,AssignStatement(VariableName,"=",Number)),end,switch))
+
+# The compiler's own conditional
+
+
+ifdef WIN32 then
+    constant SLASH = '\\'
+elsedef
+    constant SLASH = '/'
+end ifdef
+
+==>
+
+Script(IfdefStatement(ifdef,VariableName,then,ConstantDeclaration(constant,Declarator(DeclaredName,"=",Character)),elsedef,ConstantDeclaration(constant,Declarator(DeclaredName,"=",Character)),end,ifdef))
+
+# Leaving early
+
+
+for i=1 to n do
+    if done then
+        exit
+    end if
+end for
+
+==>
+
+Script(ForStatement(for,DeclaredName,"=",Number,to,VariableName,do,IfStatement(if,VariableName,then,ExitStatement(exit),end,if),end,for))
+
+# Turning the compiler on and off
+
+
+with trace
+without warning {none}
+with define BITS64
+
+==>
+
+Script(WithStatement(with,WithBody),WithStatement(without,WithBody),WithStatement(with,WithBody))
+
