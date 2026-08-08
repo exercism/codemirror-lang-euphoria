@@ -1,7 +1,10 @@
 import {ExternalTokenizer, InputStream} from "@lezer/lr"
 import {
   AssemblyBlock,
+  BlockComment,
+  CaseColon,
   IncludePath,
+  LineComment,
   PrintQuestion,
   String as StringToken,
   TernaryQuestion,
@@ -16,10 +19,13 @@ const enum Ch {
   BraceOpen = 123,
   BracketClose = 93,
   BracketOpen = 91,
+  Colon = 58,
   Dash = 45,
   Hash = 35,
   Newline = 10,
   Query = 63,
+  ParenClose = 41,
+  ParenOpen = 40,
   Quote = 34,
   Return = 13,
   Semi = 59,
@@ -38,6 +44,83 @@ function isWordChar(ch: number) {
 function isWordStart(ch: number) {
   return (ch >= 97 && ch <= 122) || (ch >= 65 && ch <= 90) || ch == 95
 }
+
+// One level of a block comment, the body already entered. Two pairs open and
+// two shut, and either closer shuts either opener, because both compilers scan
+// a block with a single routine that knows nothing about which pair let it in.
+function skipBlock(input: InputStream) {
+  for (let depth = 1; input.next > -1; ) {
+    const ch = input.next
+    const next = input.peek(1)
+    if ((ch == Ch.Star && next == Ch.Slash) || (ch == Ch.Hash && next == Ch.BracketClose)) {
+      input.advance(2)
+      if (--depth == 0) break
+    } else if ((ch == Ch.Slash && next == Ch.Star) || (ch == Ch.Hash && next == Ch.BracketOpen)) {
+      input.advance(2)
+      depth++
+    } else {
+      input.advance()
+    }
+  }
+  input.acceptToken(BlockComment)
+}
+
+function skipLine(input: InputStream) {
+  while (input.next > -1 && (input.next as number) != Ch.Newline) input.advance()
+  input.acceptToken(LineComment)
+}
+
+/// Every comment in both languages. A line runs from `--`, `//` or `#!` to the
+/// end of it, and a block from `/`+`*`, `--` in front of the same pair, or `#[`
+/// to the closer that matches.
+///
+/// A block nests, which is why this is written out rather than spelled as a
+/// token. Both compilers count: OpenEuphoria's scanner keeps a level and Phix's
+/// calls itself, so a region already holding comments can be commented out
+/// whole, and that is what the dashed opener is for. A file says *this line is
+/// code in Phix and a comment in Euphoria* by putting an opener and a closer in
+/// front of it, and it says *this whole passage is Euphoria's* by opening
+/// alone. A scanner that stopped at the first closer would take the second of
+/// those for the first and read the rest of the file at the wrong level.
+export const comments = new ExternalTokenizer(input => {
+  const ch = input.next
+  const next = input.peek(1)
+  if (ch == Ch.Dash) {
+    if (next != Ch.Dash) return
+    if (input.peek(2) == Ch.Slash && input.peek(3) == Ch.Star) {
+      input.advance(4)
+      return skipBlock(input)
+    }
+    return skipLine(input)
+  }
+  if (ch == Ch.Slash) {
+    if (next == Ch.Slash) return skipLine(input)
+    if (next != Ch.Star) return
+    input.advance(2)
+    return skipBlock(input)
+  }
+  if (ch == Ch.Hash) {
+    if (next == Ch.Bang) return skipLine(input)
+    if (next != Ch.BracketOpen) return
+    input.advance(2)
+    return skipBlock(input)
+  }
+})
+
+/// The colon that stands in for `then`. A case label may end with one, and a
+/// case label may also be a name a namespace qualifies, so `case reserved:MULTIPLY
+/// then` and `case 1: x = 1` put the same character in the same place with two
+/// meanings and a parser looking one token ahead sees no difference.
+///
+/// What tells them apart is the space around it. A qualifier is written tight
+/// against the name it qualifies, and a label's colon is followed by the end of
+/// the line or by the statement it introduces.
+export const caseColon = new ExternalTokenizer((input, stack) => {
+  if (input.next != Ch.Colon || !stack.canShift(CaseColon)) return
+  if (isWordStart(input.peek(1)) && isWordChar(input.peek(-1))) return
+  input.advance()
+  input.acceptToken(CaseColon)
+})
 
 /// The three string literals. A backtick string and a `"""` string are raw and
 /// may hold newlines; a `"` string reads escapes and stops at the end of the
@@ -182,15 +265,32 @@ export const lineTail = new ExternalTokenizer((input, stack) => {
 /// line under `?sum(v)` may open with a `?` of its own, and the parser reading
 /// it as a conditional would take the two lines for one.
 ///
-/// Where only one of them fits, that is the answer. Where both do, the one
-/// that starts a line is the statement, because nobody writes the middle of an
-/// expression in the first column.
+/// Where only one of them fits, that is the answer. Where both do, two things
+/// are asked. A question mark that opens a line is the statement, because
+/// nobody writes the middle of an expression in the first column. Otherwise it
+/// is the statement unless a colon follows it on the same line, since a
+/// conditional always has one and `s = f(x) ?s` does not.
 export const question = new ExternalTokenizer((input, stack) => {
   if (input.next != Ch.Query) return
   const prints = stack.canShift(PrintQuestion)
   const chooses = stack.canShift(TernaryQuestion)
   if (!prints && !chooses) return
-  const opensLine = !onSameLine(input)
+  const statement = prints && (!chooses || !onSameLine(input) || !colonAhead(input))
   input.advance()
-  input.acceptToken(prints && (!chooses || opensLine) ? PrintQuestion : TernaryQuestion)
+  input.acceptToken(statement ? PrintQuestion : TernaryQuestion)
 })
+
+// Whether a colon turns up before this line ends, at the bracket depth the
+// question mark is at or inside it. A conditional's two branches are parted by
+// one; a printed expression has none to find.
+function colonAhead(input: InputStream) {
+  let depth = 0
+  for (let offset = 1; ; offset++) {
+    const ch = input.peek(offset)
+    if (ch < 0 || ch == Ch.Newline) return false
+    if (ch == Ch.ParenOpen || ch == Ch.BracketOpen || ch == Ch.BraceOpen) depth++
+    else if (ch == Ch.ParenClose || ch == Ch.BracketClose || ch == Ch.BraceClose) {
+      if (--depth < 0) return false
+    } else if (ch == Ch.Colon && depth >= 0) return true
+  }
+}

@@ -79,3 +79,26 @@ with define BITS64
 
 Script(WithStatement(with,WithBody),WithStatement(without,WithBody),WithStatement(with,WithBody))
 
+
+# A case label is a value, and a value may be a namespace away
+
+
+switch t do
+    case reserved:MUL then
+        x = 1
+end switch
+
+==>
+
+Script(SwitchStatement(switch,VariableName,do,CaseClause(case,QualifiedName(Namespace,":",VariableName),then,AssignStatement(VariableName,"=",Number)),end,switch))
+
+# A snippet leaves code out
+
+
+x = 1
+...
+y = 2
+
+==>
+
+Script(AssignStatement(VariableName,"=",Number),Ellipsis,AssignStatement(VariableName,"=",Number))

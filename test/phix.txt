@@ -77,7 +77,7 @@ end switch
 
 ==>
 
-Script(SwitchStatement(switch,VariableName,CaseClause(case,Number,":",AssignStatement(VariableName,"=",Number)),DefaultClause(default,":",AssignStatement(VariableName,"=",Number)),end,switch))
+Script(SwitchStatement(switch,VariableName,CaseClause(case,Number,CaseColon,AssignStatement(VariableName,"=",Number)),DefaultClause(default,CaseColon,AssignStatement(VariableName,"=",Number)),end,switch))
 
 # Inline assembly is another language
 

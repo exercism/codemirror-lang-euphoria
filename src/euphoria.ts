@@ -69,11 +69,11 @@ export const euphoriaLanguage = LRLanguage.define({
         CompareOp: t.compareOperator,
         AssignOp: t.definitionOperator,
         "=": t.definitionOperator,
-        "AddOp MultOp": t.arithmeticOperator,
+        "AddOp LengthOp MultOp ShiftOp": t.arithmeticOperator,
         ConcatOp: t.operator,
         ":=": t.definitionOperator,
         "PrintQuestion TernaryQuestion": t.controlOperator,
-        "$": t.atom,
+        "$ Ellipsis": t.atom,
         Builtin: t.function(t.standard(t.variableName)),
         BuiltinType: t.standard(t.typeName),
         TypeName: t.typeName,
@@ -98,7 +98,7 @@ export const euphoriaLanguage = LRLanguage.define({
         "{ }": t.brace,
         "..": t.punctuation,
         "::": t.punctuation,
-        ", ; :": t.separator,
+        "CaseColon , ; :": t.separator,
         ".": t.derefOperator
       })
     ]

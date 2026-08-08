@@ -80,10 +80,10 @@ snippets, counting files that parse with no error node:
 
 | Corpus | Files | Clean |
 | --- | ---: | ---: |
-| Rosetta Code, Euphoria | 270 | 96.67% |
-| Rosetta Code, Phix | 1465 | 90.10% |
-| OpenEuphoria | 467 | 84.80% |
-| Phix | 1506 | 82.14% |
+| Rosetta Code, Euphoria | 270 | 97.78% |
+| Rosetta Code, Phix | 1465 | 97.68% |
+| OpenEuphoria | 469 | 96.80% |
+| Phix | 1506 | 97.14% |
 
 The two implementation corpora are the hard end of the range and are the reason
 they are quoted. They are compilers written in their own language: OpenEuphoria
@@ -97,8 +97,8 @@ The corpora do not ship with this package. Both are somebody else's, so
 
 ## What a tokenizer has to settle
 
-Most of this language can be written down as grammar rules. Four things cannot,
-and they are the whole of `tokens.ts`.
+Most of this language can be written down as grammar rules. What is left over
+is the whole of `tokens.ts`.
 
 **An include names a file, not an expression.** `include std/math.e` has a
 slash and a dot in it that are not operators, and `include builtins\machine` has
@@ -111,17 +111,35 @@ ended: `with define BITS64`, `with warning {none}`, `without inline`,
 first word of the next line, because nothing in this language terminates a
 statement.
 
-Both of those work by falling back rather than by competing. Lezer stops at the
-first tokenizer that hands the parser something it can use, and the ordinary one
-runs first, so a path would otherwise arrive as the identifier `math` with
-`/std.e` left over. What makes that not happen is that no ordinary token can be
-shifted after `include` or `with`: the parser has nothing to do with the
-identifier, the run carries on, and the line is read instead.
+Both of those work by falling back rather than by competing. Lezer reads a
+grammar's tokenizers in the order they are written and stops at the first that
+hands the parser something it can use, so a path would otherwise arrive as the
+identifier `math` with `/std.e` left over. What makes that not happen is that no
+ordinary token can be shifted after `include` or `with`: the parser has nothing
+to do with the identifier, the run carries on, and the line is read instead.
+
+A comment goes the other way and is declared in front of everything, because
+`--`, `/` and `#` are all an operator or a number until you have read further.
+
+**A comment counts how deep it is.** Both compilers nest: OpenEuphoria's
+scanner keeps a level and Phix's calls itself, and either closer shuts either
+opener. That is what the dashed form is for. A file says *this line is code in
+Phix and a comment in Euphoria* by putting an opener and a closer in front of
+it, and it says *this whole passage is Euphoria's* by opening alone. A scanner
+that stopped at the first closer would take the second of those for the first
+and read the rest of the file at the wrong level, which is most of what a
+grammar for these languages gets wrong.
 
 **A hash is a number and a block of assembler.** `#ab` is hexadecimal and
 `#ilASM{ ... }` holds another language, with its own uses for `[`, `%` and `;`.
 The brace is what tells them apart and it lies past the word, so the tokenizer
 reads ahead before claiming either.
+
+**A colon ends a case label and joins a qualified name.** `case 1: x = 1` and
+`case reserved:MULTIPLY then` put the same character in the same place, and one
+token of lookahead sees no difference. What tells them apart is the space around
+it: a qualifier is written tight against the name it qualifies, and a label's
+colon is followed by the end of the line or by the statement it introduces.
 
 **A question mark is a statement and an operator.** `?x` prints x and `a?b:c`
 chooses between b and c. After a statement that was itself an expression both
@@ -154,6 +172,14 @@ statement that could have been its operand, so a value is read wherever one
 could start. The cost is unreachable code directly under a bare `return`, which
 nobody writes.
 
+**A class outweighs a declaration of one.** `class item` opens a class, and
+`class food = box.contents[i]` declares a variable of the base type, so a whole
+class body is read both ways and one reading is thrown away at the end. Lezer
+keeps two readings side by side only while they are close in weight, so each
+member of a class is worth a point to the reading that took `class` for a
+keyword. Without them a body of any length outlives the split and the
+declaration wins by having got there first.
+
 **Inside a conditional, `a?b:c` beats `b:c`.** A colon separates a namespace
 from the name it qualifies, and it also separates the two branches of the
 conditional operator, and `a?b:c` is both. The conditional wins, because a
@@ -161,13 +187,6 @@ branch is rarely a qualified name and a qualified name is common everywhere
 else. Outside a conditional nothing changes: `math:floor(x)` reads as it should.
 
 ## What the tree does not say
-
-**A block comment does not nest.** Both languages have `--/* --*/` precisely so
-that a region already holding `/* */` comments can be commented out, and both
-corpora use it that way rather than nesting. A dashed comment is shut by `--*/`
-and equally by a bare `*/`, which is one scanner because the first ends with the
-second, and both are common: in Phix's own source `--/**/` in front of a line is
-how a file says *this line is code here and a comment in Euphoria*.
 
 **A call is not made on a value.** `f(a)(b)` does not parse, because closing the
 statement and reading a call of a call are the same two tokens, and closing it
@@ -180,4 +199,6 @@ colon spelling parses; the comma one does not.
 
 **The top level is looser than a compiler's.** An editor is shown fragments as
 often as whole files, so a bare statement, a lone declaration and a routine cut
-off halfway all parse.
+off halfway all parse. A line holding nothing but `...` parses too: Phix writes
+one where a parameter list goes on, and a published snippet writes one where the
+code it left out went.

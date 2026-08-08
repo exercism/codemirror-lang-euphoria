@@ -51,3 +51,26 @@ e = a-b
 
 Script(AssignStatement(VariableName,"=",BinaryExpression(VariableName,AddOp,VariableName)),AssignStatement(VariableName,"=",BinaryExpression(VariableName,AddOp,VariableName)))
 
+
+# A block comment counts how deep it is
+
+
+--/* a passage Euphoria reads and Phix does not
+--/**/ x = 1
+kv = f(a,,,"")
+--*/
+y = 2
+
+==>
+
+Script(BlockComment,AssignStatement(VariableName,"=",Number))
+
+# A comment inside a comment is not a closer
+
+
+#[ outer #[ inner #] still outer #]
+x = 1
+
+==>
+
+Script(BlockComment,AssignStatement(VariableName,"=",Number))

@@ -51,13 +51,19 @@
   unary @right,
   mult @left,
   add @left,
+  shift @left,
   concat @left,
   compare @left,
   and @left,
   xor @left,
   or @left,
   conditional @right,
+  // Two names in a row is a declaration, and a name in front of a colon is a
+  // namespace, so where a reading of one identifier settles what the next
+  // one is, the wider reading wins.
+  typed,
   named,
+  declared,
   namespaced,
   statement
 }
@@ -78,6 +84,7 @@ statement[@isGroup=Statement] {
   ClassDefinition |
   ConstantDeclaration |
   ContinueStatement |
+  DoStatement |
   EntryStatement |
   EnumDeclaration |
   ExitStatement |
@@ -101,6 +108,7 @@ statement[@isGroup=Statement] {
   VariableDeclaration |
   WhileStatement |
   WithStatement |
+  Ellipsis |
   ";"
 }
 
@@ -114,16 +122,21 @@ WithStatement { (kw<"with"> | kw<"without">) WithBody }
 
 NamespaceStatement { kw<"namespace"> Namespace }
 
-ConstantDeclaration { scope* kw<"constant"> commaSep1<Declarator> }
+// The type is optional, and a constant that names one is still a constant.
+ConstantDeclaration { scope* kw<"constant"> TypeName? commaSep1<Declarator> }
 
 // `enum X, Y` numbers its members; `enum type flags A, B end type` makes a type
 // out of them, which is Euphoria's way of writing a set of flags.
 EnumDeclaration {
-  scope* kw<"enum"> (kw<"by"> expression)? (
-    kw<"type"> TypeName commaSep1<Declarator> kw<"end"> kw<"type"> |
+  scope* kw<"enum"> (kw<"by"> enumStep)? (
+    kw<"type"> TypeName (kw<"by"> enumStep)? commaSep1<Declarator> kw<"end"> kw<"type"> |
     commaSep1<Declarator>
-  )
+  ) |
+  scope* kw<"type"> kw<"enum"> (kw<"by"> enumStep)? TypeName (kw<"by"> enumStep)?
+    commaSep1<Declarator> kw<"end"> kw<"type">
 }
+
+enumStep { MultOp? expression }
 
 VariableDeclaration { scope* TypeName commaSep1<Declarator> }
 
@@ -136,34 +149,55 @@ Declarator { (Sequence | DeclaredName | "$") (("=" | ":=") expression)? }
 RoutineDefinition {
   scope* routineKind RoutineName Parameters
   statement*
-  kw<"end"> routineKind
+  kw<"end"> pkw<"nested">? routineKind
 }
 
 // Phix lets a routine be announced before it is written, so that two routines
 // can call each other. There is no body and no `end`.
-ForwardDeclaration { scope* pkw<"forward"> routineKind RoutineName Parameters }
+ForwardDeclaration { scope* pkw<"forward"> scope* routineKind RoutineName Parameters }
 
 routineKind { kw<"function"> | kw<"procedure"> | kw<"type"> }
 
 // A parameter may be left out, the same way an argument may.
-Parameters { "(" (Parameter? ("," Parameter?)*)? ")" }
+// Phix ends a forward declaration's list with `...` to mean it goes on.
+Parameters { "(" ((Parameter | Ellipsis)? ("," (Parameter | Ellipsis)?)*)? ")" }
 
 Parameter { TypeName DeclaredName ("=" expression)? | DeclaredName ("=" expression)? }
 
+// A class may also be declared over: `class food = box.contents[i]` names a
+// variable of the base type, and `class` opens both, so a body is read twice
+// and one reading is thrown away at the end. Lezer keeps the two readings side
+// by side only while they are close in weight, so each member of a class is
+// worth a point to the reading that took `class` for a keyword; without them a
+// long body outlives the split and the declaration wins by having got there
+// first.
 ClassDefinition {
-  scope* pkw<"class"> TypeName (pkw<"extends"> TypeName)?
-  statement*
+  scope* pkw<"class"> TypeName extendsClause?
+  member*
   kw<"end"> pkw<"class">
 }
 
 StructDefinition {
-  scope* pkw<"struct"> TypeName (pkw<"extends"> TypeName)?
-  statement*
+  scope* pkw<"struct"> TypeName extendsClause?
+  member*
   kw<"end"> pkw<"struct">
 }
 
+member[@dynamicPrecedence=1] { statement | ClassSection }
+
+// `extends thing` is also a declaration of `thing`, and outweighs one because
+// a class says what it extends before it says anything else.
+extendsClause[@dynamicPrecedence=2] { pkw<"extends"> TypeName }
+
+// A class divides itself into sections the way C++ does.
+ClassSection { (kw<"public"> | pkw<"private">) CaseColon }
+
+// Euphoria names a block, so that an `exit` or a `retry` deeper in can say
+// which one it means.
+blockLabel { ekw<"label"> String }
+
 IfStatement {
-  kw<"if"> expression kw<"then">
+  kw<"if"> expression blockLabel? kw<"then">
   statement*
   (kw<"elsif"> expression kw<"then"> statement*)*
   (kw<"else"> statement*)?
@@ -185,38 +219,46 @@ IfdefStatement {
 // index alongside the item when two names are given.
 ForStatement {
   kw<"for"> (
-    DeclaredName "=" expression kw<"to"> expression (kw<"by"> expression)? |
+    DeclaredName ("=" | ":=") expression kw<"to"> expression (kw<"by"> expression)? |
     DeclaredName ("," DeclaredName)* pkw<"in"> expression (pkw<"from"> expression)?
+      (kw<"to"> expression)?
   )
+  blockLabel?
   kw<"do">
   statement*
   kw<"end"> kw<"for">
 }
 
 WhileStatement {
-  kw<"while"> expression ((kw<"with"> | kw<"without">) ekw<"entry">)? kw<"do">
+  kw<"while"> expression ((kw<"with"> | kw<"without">)? xkw<"entry">)? blockLabel? kw<"do">
   statement*
   kw<"end"> kw<"while">
 }
 
+// Phix tests at the bottom without a word to open on, and Euphoria says `loop`
+// and closes with `end loop`.
+DoStatement { kw<"do"> statement* kw<"until"> expression }
+
 LoopStatement {
-  ekw<"loop"> kw<"do">
+  ekw<"loop"> xkw<"entry">? blockLabel? kw<"do">
   statement*
   kw<"until"> expression
   kw<"end"> ekw<"loop">
 }
 
 SwitchStatement {
-  kw<"switch"> expression ((kw<"with"> | kw<"without">) kw<"fallthru">)? kw<"do">?
+  kw<"switch"> expression ((kw<"with"> | kw<"without">) fallthrough)? blockLabel? kw<"do">?
   caseClause*
   kw<"end"> kw<"switch">
 }
 
-caseClause { CaseClause | DefaultClause }
+caseClause { CaseClause | DefaultClause | ElseClause }
 
-CaseClause { kw<"case"> (kw<"else"> | commaSep1<expression>) (kw<"then"> | ":")? statement* }
+CaseClause { kw<"case"> (kw<"else"> | commaSep1<expression>) (kw<"then"> | CaseColon)? statement* }
 
-DefaultClause { pkw<"default"> ":"? statement* }
+DefaultClause[@dynamicPrecedence=1] { pkw<"default"> CaseColon? statement* }
+
+ElseClause[@dynamicPrecedence=1] { kw<"else"> CaseColon? statement* }
 
 TryStatement {
   pkw<"try">
@@ -232,19 +274,30 @@ TryStatement {
 // unreachable code directly under a bare `return`, which nobody writes.
 ReturnStatement { kw<"return"> (!statement expression)? }
 
-ExitStatement { kw<"exit"> (!statement String)? }
+// A block is named by a string, and counted off by a number: `break 0` leaves
+// the outermost `if` the way `break "top"` leaves the one that carries a label.
+ExitStatement { kw<"exit"> (!statement blockRef)? }
 
-ContinueStatement { kw<"continue"> (!statement String)? }
+ContinueStatement { kw<"continue"> (!statement blockRef)? }
 
-BreakStatement { kw<"break"> (!statement String)? }
+BreakStatement { kw<"break"> (!statement blockRef)? }
 
-RetryStatement { ekw<"retry"> (!statement String)? }
+RetryStatement { ekw<"retry"> (!statement blockRef)? }
 
-FallthruStatement { kw<"fallthru"> }
+// A count may be negative, which counts blocks from the outside in.
+blockRef { AddOp? Number | String }
 
-EntryStatement { ekw<"entry"> }
+FallthruStatement { fallthrough }
 
-GotoStatement { kw<"goto"> (String | LabelName) }
+fallthrough { kw<"fallthru"> | pkw<"fallthrough"> }
+
+// A lone `entry` opens a loop body; a declaration of type `entry` is what it
+// would otherwise be, and Euphoria means the first.
+EntryStatement[@dynamicPrecedence=1] { xkw<"entry"> }
+
+// A label is named by a string, and Phix will also take the colon the label
+// itself is written with.
+GotoStatement { kw<"goto"> (String | ":"? LabelName) }
 
 LabelStatement { ekw<"label"> String | "::" LabelName }
 
@@ -280,11 +333,18 @@ expression[@isGroup=Expression] {
 // `cond?a:b`, which shares its colon with a namespace and wins it: a namespace
 // stands in front of a name it was written against, and `a?b:c` was written
 // against the question mark.
-ConditionalExpression { expression !conditional TernaryQuestion expression ":" expression }
+// Phix writes the second branch behind a colon or behind a comma, and the
+// comma spelling is the one that only appears inside `iff`. Inside an argument
+// list that comma is also the separator, and the marker settles it: a
+// conditional that has begun takes the next comma as its own.
+ConditionalExpression {
+  expression !conditional TernaryQuestion expression (":" | ",") expression
+}
 
 BinaryExpression {
   expression !mult MultOp expression |
   expression !add AddOp expression |
+  expression !shift ShiftOp expression |
   expression !concat ConcatOp expression |
   expression !compare ("=" | CompareOp | pkw<"in">) expression |
   expression !and kw<"and"> expression |
@@ -292,7 +352,7 @@ BinaryExpression {
   expression !or kw<"or"> expression
 }
 
-UnaryExpression { !unary (AddOp | kw<"not">) expression }
+UnaryExpression { !unary (AddOp | LengthOp | kw<"not">) expression }
 
 suffixed { primary | CallExpression | IndexExpression | FieldExpression }
 
@@ -314,11 +374,12 @@ ArgumentList { "(" (Argument? ("," Argument?)*)? ")" }
 
 // Phix lets a call name the parameter it is filling, which is the only place
 // `:=` appears.
-Argument { ArgumentName ":=" expression | expression }
+Argument { ArgumentName ":=" expression | Discard | Ellipsis | expression }
 
 primary {
   name |
   Character |
+  HexString |
   Number |
   ParenExpression { "(" expression ")" } |
   String |
@@ -330,15 +391,20 @@ name { builtin | builtinType | QualifiedName | Sequence | VariableName }
 // A sequence literal, and the thing a routine's several results are unpacked
 // into. Phix writes the types in that second use, so an element is a value or a
 // declaration and the grammar cannot tell which until the brace closes.
-Sequence { "{" (sequenceItem ("," sequenceItem)*)? "}" }
+Sequence { "{" (sequenceItem? ("," sequenceItem?)*)? "}" }
 
-sequenceItem { Discard | TypedElement | expression }
+// A named element, which is how a table of constants is written down.
+sequenceItem { Discard | NamedElement | TypedElement | expression }
+
+NamedElement { ArgumentName ":=" expression }
 
 // The element of an unpacking that is not wanted. `{?,?,c} = f()` takes the
 // third result and drops the rest.
 Discard { PrintQuestion }
 
-TypedElement { TypeName DeclaredName }
+// An unpacking says what it expects, and what it expects may be another
+// unpacking: `{bool ok, string {text, why}} = check()`.
+TypedElement { TypeName (DeclaredName | Sequence) }
 
 QualifiedName { Namespace ":" (VariableName | builtin | builtinType) }
 
@@ -346,7 +412,7 @@ QualifiedName { Namespace ":" (VariableName | builtin | builtinType) }
 
 ArgumentName { identifier }
 LabelName { identifier }
-Namespace { !namespaced identifier }
+Namespace { !namespaced declarable }
 PropertyName { identifier }
 RoutineName { declarable }
 VariableName { !named identifier }
@@ -357,11 +423,11 @@ VariableName { !named identifier }
 // where no other reading is possible.
 DeclaredName { declarable }
 
-declarable { identifier | builtin | builtinType }
+declarable { !declared (identifier | builtin | builtinType) }
 
 // A type is a name like any other, and the builtin ones are functions a
 // declaration is allowed to stand in front of.
-TypeName { (Namespace ":")? (identifier | builtinType) }
+TypeName { !typed (Namespace ":")? (identifier | builtinType) }
 
 // ── Words ─────────────────────────────────────────────────────────────────────
 
@@ -369,7 +435,8 @@ scope {
   kw<"export"> |
   kw<"global"> |
   kw<"public"> |
-  ekw<"override"> |
+  ekw<"deprecate"> |
+  xkw<"override"> |
   pkw<"abstract"> |
   pkw<"dynamic"> |
   pkw<"final"> |
@@ -382,36 +449,49 @@ scope {
 }
 
 kw<term> { @specialize[@name={term}]<identifier, term> }
+
+// Euphoria's word, in both dialects. Phix reads it in the shims it keeps for
+// Euphoria's library and declares `object entry` elsewhere in the same tree, so
+// the word is offered and not imposed.
+xkw<term> { @extend[@name={term}]<identifier, term> }
 ekw<term> { @specialize[@name={term}, @dialect=euphoria]<identifier, term> }
-pkw<term> { @specialize[@name={term}, @dialect=phix]<identifier, term> }
+// Phix's own words are offered rather than imposed. Every one of them is
+// younger than the language, and older code in its own source tree declares
+// `atom class`, `sequence class` and `atom struct`, so a word that cannot open
+// what it names is left standing as the name it is.
+pkw<term> { @extend[@name={term}, @dialect=phix]<identifier, term> }
 
 commaSep1<content> { content ("," content)* }
 
 // ── Tokens ────────────────────────────────────────────────────────────────────
 
+// A comment counts how deep it is, so it cannot be written down as a token
+// here. This declaration sits in front of the ordinary tokens on purpose:
+// Lezer consults a grammar's tokenizers in the order they are written and
+// stops at the first that hands the parser something it can use, and every
+// comment in this language opens with characters that are otherwise an
+// operator or a number.
+@external tokens comments from "./tokens" { BlockComment, LineComment }
+
+// The colon that ends a case label, told apart from the one inside a qualified
+// name. `case reserved:MULTIPLY then` and `case 1: x = 1` are both written, and
+// which one a colon is cannot be settled by looking one token ahead.
+@external tokens caseColon from "./tokens" { CaseColon }
+
 @tokens {
-  space { $[ \t\r\n]+ }
+  // A file that opens with a byte order mark opens with a character a name is
+  // otherwise allowed to hold, and dozens of Phix's own do.
+  space { ($[ \t\r\n] | "\u{feff}")+ }
 
-  LineComment { ("--" | "//" | "#!") ![\n]* }
+  // A name may hold letters this file cannot list. Phix takes any character
+  // above the ASCII range, so `integer Δ` is a declaration like any other.
+  identifier { nameStart nameChar* }
+  nameStart { $[a-zA-Z_] | $[\u{a1}-\u{feee}] | $[\u{ff00}-\u{10ffff}] }
+  nameChar { nameStart | $[0-9] }
 
-  BlockComment { ("--/*" | "/*") starRest | "#[" hashRest }
-
-  // Each closer, read as the machine that looks for it: stay in the body until
-  // the first character of the closer turns up, and fall back into the body
-  // from wherever the rest of it fails to follow.
-  //
-  // A dashed comment is shut by `--*/` and equally by a bare `*/`, which is
-  // one scanner because the first ends with the second. Both are written, and
-  // in Phix's own source the bare one outnumbers nothing: `--/**/` in front of
-  // a line is how a file says this line is code here and a comment in
-  // Euphoria.
-  starRest { ![*] starRest | "*" starSeen }
-  starSeen { "/" | "*" starSeen | ![/*] starRest }
-
-  hashRest { ![#] hashRest | "#" hashSeen }
-  hashSeen { "]" | "#" hashSeen | ![\]#] hashRest }
-
-  identifier { $[a-zA-Z_] $[a-zA-Z_0-9]* }
+  // A run of bytes written as text. `x"68 65 6c"` is three of them, and the
+  // letter in front is what keeps it from being a name beside a string.
+  HexString { $[bBxX] '"' !["]* '"' }
 
   // A dot needs one digit behind it, so that `1..5` is a number, a range and a
   // number rather than two numbers with a dot between them.
@@ -421,32 +501,50 @@ commaSep1<content> { content ("," content)* }
     "0" $[bB] $[01_]+ |
     "0" $[oO] $[0-7_]+ |
     "0" $[dD] $[0-9_]+ |
+    "0" $[tT] $[0-7_]+ |
+    "0(" $[0-9]+ ")" $[0-9a-zA-Z_]+ |
+    "." $[0-9] $[0-9_]* ($[eE] $[+\-]? $[0-9]+)? |
     $[0-9] $[0-9_]* ("." $[0-9] $[0-9_]*)? ($[eE] $[+\-]? $[0-9]+)?
   }
 
-  Character { "'" ("\\" ![\n] | ![\\'\n])* "'" }
+  // A quote is a character like any other and needs no escape, so `'''` is one
+  // literal rather than an empty one beside a stray.
+  Character { "'''" | "'" ("\\" ![\n] | ![\\'\n])* "'" }
 
   "(" ")" "[" "]" "{" "}"
+
+  // A published snippet leaves code out with `...`, and Phix itself writes one
+  // where a parameter list goes on. Standing on its own it is neither, and it
+  // parses for the same reason a fragment does: what an editor is shown is not
+  // always a whole program.
+  Ellipsis { "..." }
 
   "::" ".." ":=" ":" "." "," ";" "$"
 
   "="
 
-  CompareOp { "==" | "!=" | "<" | "<=" | ">" | ">=" }
+  CompareOp { "==" | "!=" | "<>" | "<" | "<=" | ">" | ">=" }
 
-  AssignOp { "+=" | "-=" | "*=" | "/=" | "&=" }
+  AssignOp { "+=" | "-=" | "*=" | "/=" | "&=" | "&&=" | "||=" }
 
   AddOp { "+" | "-" }
 
+  // Phix reads these as a multiply and a floored divide by a power of two, and
+  // puts them between arithmetic and `&`.
+  ShiftOp { "<<" | ">>" }
+
+  // Phix writes `length(s)` as `~s` where the line is already long enough.
+  LengthOp { "~" }
+
   MultOp { "*" | "/" }
 
-  ConcatOp { "&" }
+  // `&` joins two sequences; `&&` and `||` are the bitwise pair Phix spells
+  // the way C does.
+  ConcatOp { "&" | "&&" | "||" }
 
-  // A dashed block comment opens with something a line comment would otherwise
-  // take, and only the block form knows where it ends. A comment beats an
-  // operator for the same reason: `--` and `//` each start with one.
   @precedence {
-    BlockComment, LineComment, AddOp, MultOp, Number, "::", "..", ":=", ".", ":"
+    ShiftOp, CompareOp, AddOp, MultOp, Ellipsis, "..", HexString, identifier, Number, "::",
+    ":=", ".", ":"
   }
 }
 

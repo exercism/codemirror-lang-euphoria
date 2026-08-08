@@ -54,3 +54,21 @@ m = math:floor(x)
 
 Script(AssignStatement(VariableName,"=",CallExpression(QualifiedName(Namespace,":",Builtin),ArgumentList("(",Argument(VariableName),")"))))
 
+
+# Shifting, and the length of a thing
+
+
+n = (bits << 2) + ~s
+
+==>
+
+Script(AssignStatement(VariableName,"=",BinaryExpression(ParenExpression("(",BinaryExpression(VariableName,ShiftOp,Number),")"),AddOp,UnaryExpression(LengthOp,VariableName))))
+
+# An unpacking says what it expects, and may hold another
+
+
+{bool ok, string {text, why}} = check()
+
+==>
+
+Script(AssignStatement(Sequence("{",TypedElement(TypeName(BuiltinType),DeclaredName),",",TypedElement(TypeName(BuiltinType),Sequence("{",VariableName,",",VariableName,"}")),"}"),"=",CallExpression(VariableName,ArgumentList("(",")"))))
