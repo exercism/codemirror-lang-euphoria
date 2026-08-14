@@ -72,7 +72,7 @@
 
 @top Script { statement* }
 
-@skip { space | LineComment | BlockComment }
+@skip { space | LineComment | BlockComment | EndMarker }
 
 // ── Statements ────────────────────────────────────────────────────────────────
 
@@ -120,7 +120,10 @@ IncludeStatement {
 
 WithStatement { (kw<"with"> | kw<"without">) WithBody }
 
-NamespaceStatement { kw<"namespace"> Namespace }
+// The word names a statement and is a name people use. Euphoria's own creole
+// writes `sequence namespace = lURL[2..colon_loc]`, so the word is offered
+// where the statement can open and left standing everywhere else.
+NamespaceStatement { xkw<"namespace"> Namespace }
 
 // The type is optional, and a constant that names one is still a constant.
 ConstantDeclaration { scope* kw<"constant"> TypeName? commaSep1<Declarator> }
@@ -146,8 +149,11 @@ VariableDeclaration { scope* TypeName commaSep1<Declarator> }
 // every line above it can end in a comma.
 Declarator { (Sequence | DeclaredName | "$") (("=" | ":=") expression)? }
 
+// A class member written `procedure ~Window()` is the destructor, and the
+// tilde in front of the name is the same character that asks a sequence for its
+// length everywhere else.
 RoutineDefinition {
-  scope* routineKind RoutineName Parameters
+  scope* routineKind LengthOp? RoutineName Parameters
   statement*
   kw<"end"> pkw<"nested">? routineKind
 }
@@ -297,7 +303,7 @@ EntryStatement[@dynamicPrecedence=1] { xkw<"entry"> }
 
 // A label is named by a string, and Phix will also take the colon the label
 // itself is written with.
-GotoStatement { kw<"goto"> (String | ":"? LabelName) }
+GotoStatement { xkw<"goto"> (String | ":"? LabelName) }
 
 LabelStatement { ekw<"label"> String | "::" LabelName }
 
@@ -364,6 +370,9 @@ IndexExpression { suffixed !suffix "[" subscript ("," subscript)* "]" }
 
 subscript { Slice | expression }
 
+// The name behind the dot is a name like any other, and a library that wraps a
+// widget gives it methods called `seek`, `open` and `version`. Those are the
+// runtime's own words, so the field has to take them the way a declaration does.
 FieldExpression { suffixed !suffix "." PropertyName }
 
 Slice { expression? ".." expression }
@@ -413,7 +422,7 @@ QualifiedName { Namespace ":" (VariableName | builtin | builtinType) }
 ArgumentName { identifier }
 LabelName { identifier }
 Namespace { !namespaced declarable }
-PropertyName { identifier }
+PropertyName { identifier | builtin | builtinType }
 RoutineName { declarable }
 VariableName { !named identifier }
 
@@ -454,7 +463,12 @@ kw<term> { @specialize[@name={term}]<identifier, term> }
 // Euphoria's library and declares `object entry` elsewhere in the same tree, so
 // the word is offered and not imposed.
 xkw<term> { @extend[@name={term}]<identifier, term> }
-ekw<term> { @specialize[@name={term}, @dialect=euphoria]<identifier, term> }
+// Euphoria's own words are offered rather than imposed, for the same reason
+// Phix's are. `loop`, `label`, `entry`, `retry` and `routine` were reserved in
+// Euphoria 4, and the 3.x programs that are still published write `integer
+// loop` and `for loop = 1 to n do`. A word standing where its own statement
+// cannot open is the name it always was.
+ekw<term> { @extend[@name={term}, @dialect=euphoria]<identifier, term> }
 // Phix's own words are offered rather than imposed. Every one of them is
 // younger than the language, and older code in its own source tree declares
 // `atom class`, `sequence class` and `atom struct`, so a word that cannot open
@@ -483,6 +497,11 @@ commaSep1<content> { content ("," content)* }
   // otherwise allowed to hold, and dozens of Phix's own do.
   space { ($[ \t\r\n] | "\u{feff}")+ }
 
+  // A DOS text file ends at a Ctrl-Z, and what the editor left behind it is not
+  // part of the program. Every wrapper written for Windows in this corpus
+  // carries one, with a stray number or a scrap of the last edit after it.
+  EndMarker { "\u{1a}" _* }
+
   // A name may hold letters this file cannot list. Phix takes any character
   // above the ASCII range, so `integer Δ` is a declaration like any other.
   identifier { nameStart nameChar* }
@@ -490,8 +509,10 @@ commaSep1<content> { content ("," content)* }
   nameChar { nameStart | $[0-9] }
 
   // A run of bytes written as text. `x"68 65 6c"` is three of them, and the
-  // letter in front is what keeps it from being a name beside a string.
-  HexString { $[bBxX] '"' !["]* '"' }
+  // letter in front is what keeps it from being a name beside a string. A `u`
+  // spells the same thing in sixteen-bit characters, and either may hold the
+  // newlines a long one is broken over.
+  HexString { $[bBuUxX] '"' !["]* '"' }
 
   // A dot needs one digit behind it, so that `1..5` is a number, a range and a
   // number rather than two numbers with a dot between them.

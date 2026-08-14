@@ -243,12 +243,25 @@ export const lineTail = new ExternalTokenizer((input, stack) => {
   if (!onSameLine(input)) return
 
   const start = input.pos
-  while (input.next > -1 && (input.next as number) != Ch.Newline) {
-    if (input.next == Ch.Dash && input.peek(1) == Ch.Dash) break
-    if (input.next == Ch.Slash && (input.peek(1) == Ch.Slash || input.peek(1) == Ch.Star)) break
+  // The one thing in a with-clause that outlives the line is the braced list a
+  // warning set is written as, and the compiler reads it to the closing brace
+  // however many lines that takes. A brace nobody closes is a file already
+  // broken, and takes the rest of it either way.
+  let depth = 0
+  while (input.next > -1) {
+    const ch = input.next as number
+    if (ch == Ch.Newline) {
+      if (depth == 0) break
+      input.advance()
+      continue
+    }
+    if (ch == Ch.Dash && input.peek(1) == Ch.Dash) break
+    if (ch == Ch.Slash && (input.peek(1) == Ch.Slash || input.peek(1) == Ch.Star)) break
     // A path stops at the space before `as`; a with-clause takes the blanks
     // inside it, so that `warning {none}` arrives in one piece.
-    if (wantsPath && (input.next == Ch.Space || (input.next as number) == Ch.Tab)) break
+    if (wantsPath && (ch == Ch.Space || ch == Ch.Tab)) break
+    if (!wantsPath && ch == Ch.BraceOpen) depth++
+    else if (!wantsPath && ch == Ch.BraceClose && depth > 0) depth--
     input.advance()
   }
   let back = 0

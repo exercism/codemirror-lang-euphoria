@@ -72,3 +72,23 @@ Script(AssignStatement(VariableName,"=",BinaryExpression(ParenExpression("(",Bin
 ==>
 
 Script(AssignStatement(Sequence("{",TypedElement(TypeName(BuiltinType),DeclaredName),",",TypedElement(TypeName(BuiltinType),Sequence("{",VariableName,",",VariableName,"}")),"}"),"=",CallExpression(VariableName,ArgumentList("(",")"))))
+
+# A field may be named after a builtin
+
+
+handle.seek(3)
+text = box.length
+
+==>
+
+Script(CallStatement(CallExpression(FieldExpression(VariableName,".",PropertyName(Builtin)),ArgumentList("(",Argument(Number),")"))),AssignStatement(VariableName,"=",FieldExpression(VariableName,".",PropertyName(Builtin))))
+
+# A string of bytes, and one of sixteen bit characters
+
+
+wide = u"abDF012E"
+bytes = x"68 65"
+
+==>
+
+Script(AssignStatement(VariableName,"=",HexString),AssignStatement(VariableName,"=",HexString))

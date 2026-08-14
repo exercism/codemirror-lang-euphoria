@@ -102,3 +102,24 @@ y = 2
 ==>
 
 Script(AssignStatement(VariableName,"=",Number),Ellipsis,AssignStatement(VariableName,"=",Number))
+
+# A warning set runs past the line it opens on
+
+
+with warning &= {none,
+                 not_used
+                 , all}
+
+==>
+
+Script(WithStatement(with,WithBody))
+
+# `namespace` is a word people declare things with
+
+
+sequence namespace = url[2..n]
+namespace creole
+
+==>
+
+Script(VariableDeclaration(TypeName(BuiltinType),Declarator(DeclaredName,"=",IndexExpression(VariableName,"[",Slice(Number,"..",VariableName),"]"))),NamespaceStatement(namespace,Namespace))

@@ -74,3 +74,13 @@ x = 1
 ==>
 
 Script(BlockComment,AssignStatement(VariableName,"=",Number))
+
+# A DOS file ends at a Ctrl-Z
+
+
+puts(1,"done")
+-4.5
+
+==>
+
+Script(CallStatement(CallExpression(Builtin,ArgumentList("(",Argument(Number),",",Argument(String),")"))),EndMarker)

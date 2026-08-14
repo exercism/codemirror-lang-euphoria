@@ -88,3 +88,16 @@ Script(SwitchStatement(switch,VariableName,CaseClause(case,Number,CaseColon,Assi
 
 Script(AssemblyBlock)
 
+
+# A class says how it is taken down
+
+
+class Window
+    procedure ~Window()
+        this.discard()
+    end procedure
+end class
+
+==>
+
+Script(ClassDefinition(class,TypeName,RoutineDefinition(procedure,LengthOp,RoutineName,Parameters("(",")"),CallStatement(CallExpression(FieldExpression(VariableName,".",PropertyName),ArgumentList("(",")"))),end,procedure),end,class))
