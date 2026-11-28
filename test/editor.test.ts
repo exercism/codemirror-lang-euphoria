@@ -189,3 +189,7 @@ test("the language says how a line is commented out", () => {
     block: {open: "/*", close: "*/"}
   })
 })
+
+test("a call through a namespace is coloured as a call", () => {
+  has("map:put(m, 1, 2)\n", "namespace:map", "functionCall:put")
+})

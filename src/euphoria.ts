@@ -11,7 +11,7 @@ import {
 import {styleTags, tags as t} from "@lezer/highlight"
 import {SyntaxNode} from "@lezer/common"
 import {EditorState} from "@codemirror/state"
-import {completeFromList, CompletionSource} from "@codemirror/autocomplete"
+import {euphoriaCompletion, localCompletionSource} from "./complete.js"
 
 // Every construct here closes with `end`, and the handle belongs on the line
 // that opened it rather than on the first statement inside. A routine's `end`
@@ -86,6 +86,7 @@ export const euphoriaLanguage = LRLanguage.define({
         VariableName: t.variableName,
         DeclaredName: t.definition(t.variableName),
         "CallExpression/VariableName": t.function(t.variableName),
+        "CallExpression/QualifiedName/VariableName": t.function(t.variableName),
         "CallExpression/FieldExpression/PropertyName": t.function(t.propertyName),
         Number: t.number,
         String: t.string,
@@ -117,49 +118,12 @@ export const euphoriaLanguage = LRLanguage.define({
 /// comment hold another one.
 export const phixLanguage = euphoriaLanguage.configure({dialect: "phix"}, "phix")
 
-const keywordCompletions = (
-  "and as break by case constant continue do else elsedef elsif elsifdef end " +
-  "enum exit export fallthru for function global goto if ifdef include " +
-  "namespace not or procedure public return switch then to type until while " +
-  "with without xor"
-)
-  .split(" ")
-  .map(label => ({label, type: "keyword"}))
-
-// The types a declaration is most often written with. Everything else in the
-// language is a routine, and a type is only a routine a declaration stands in
-// front of.
-const typeCompletions = ["atom", "integer", "object", "sequence", "string"].map(label => ({
-  label,
-  type: "type"
-}))
-
-// The routines the runtime provides, which is the half of the language that is
-// not in the file being edited.
-const builtinCompletions = (
-  "abort and_bits append arctan c_func c_proc call call_func call_proc chdir " +
-  "clear_screen close command_line compare cos date equal find floor free " +
-  "get_key getc getenv gets iif insert join length log machine_func " +
-  "machine_proc match max mem_copy mem_set min not_bits open or_bits peek " +
-  "platform poke position power prepend print printf puts rand remainder " +
-  "remove repeat replace routine_id seek sin sleep splice split sprintf sqrt " +
-  "system system_exec tan text_color throw time wait_key where xor_bits"
-)
-  .split(" ")
-  .map(label => ({label, type: "function"}))
-
-/// Autocompletion for the keywords, the built-in types and the runtime
-/// routines.
-export const euphoriaCompletion: CompletionSource = completeFromList([
-  ...keywordCompletions,
-  ...typeCompletions,
-  ...builtinCompletions
-])
-
-/// Euphoria language support, with completion for the built-in routines.
+/// Euphoria language support, with completion for keywords, snippets, the
+/// built-in and standard library routines, and the names declared in the file.
 export function euphoria() {
   return new LanguageSupport(euphoriaLanguage, [
-    euphoriaLanguage.data.of({autocomplete: euphoriaCompletion})
+    euphoriaLanguage.data.of({autocomplete: euphoriaCompletion}),
+    euphoriaLanguage.data.of({autocomplete: localCompletionSource})
   ])
 }
 
@@ -168,8 +132,11 @@ export function euphoria() {
 /// another dialect.
 export function phix() {
   return new LanguageSupport(phixLanguage, [
-    phixLanguage.data.of({autocomplete: euphoriaCompletion})
+    phixLanguage.data.of({autocomplete: euphoriaCompletion}),
+    phixLanguage.data.of({autocomplete: localCompletionSource})
   ])
 }
 
+export {euphoriaCompletion, localCompletionSource, snippets} from "./complete.js"
+export {libraries} from "./libraries.js"
 export {parser}

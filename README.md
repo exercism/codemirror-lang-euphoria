@@ -1,4 +1,30 @@
-# @codincod/codemirror-lang-euphoria [![NPM version](https://img.shields.io/npm/v/@codincod/codemirror-lang-euphoria.svg)](https://www.npmjs.org/package/@codincod/codemirror-lang-euphoria)
+# @exercism/codemirror-lang-euphoria
+
+This is Exercism's fork of
+[@codincod/codemirror-lang-euphoria](https://codeberg.org/reeven/codemirror-lang-euphoria),
+written by CodinCod. Exercism uses it for Euphoria in the editor on
+[exercism.org](https://exercism.org). Our changes are on the `exercism`
+branch, and `master` follows upstream.
+
+The fork adds completion for the names declared in the file, each where it is
+in scope. It adds snippets, and the public routines, types and constants of
+OpenEuphoria's standard libraries. The common libraries (such as
+`std/sequence.e`, `std/math.e` and `std/text.e`) are always offered. The others
+(such as `std/map.e` and `std/regex.e`) are offered once the file includes
+them. After a namespace such as `map:` or `stdseq:`, or one set with
+`include ... as`, it offers only that library's names, and after `include` it
+offers the library paths. Nothing is offered inside strings and comments, or
+while a new name is being typed. The fork also colours a call through a
+namespace, such as `map:put(...)`, as a call.
+
+The package exports `euphoria()` and `phix()`, which include both completion
+sources, `euphoriaLanguage`, `phixLanguage`, `euphoriaCompletion` (keywords,
+snippets, built-ins and the standard libraries), `localCompletionSource` (the
+names declared in the file), `snippets`, `libraries` and `parser`.
+
+The rest of this README is upstream's.
+
+## @codincod/codemirror-lang-euphoria
 
 [ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-euphoria/src/branch/master/CHANGELOG.md) ]
 
@@ -21,7 +47,7 @@ This code is released under an
 
 ```javascript
 import {EditorView, basicSetup} from "codemirror"
-import {phix} from "@codincod/codemirror-lang-euphoria"
+import {phix} from "@exercism/codemirror-lang-euphoria"
 
 const view = new EditorView({
   parent: document.body,
