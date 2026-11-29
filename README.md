@@ -23,6 +23,25 @@ the grammar also reads). Both include two completion sources:
 and `localCompletionSource` (the names declared in the file). The package also
 exports `euphoriaLanguage`, `phixLanguage`, `snippets`, `libraries` and `parser`.
 
+## Install
+
+```
+npm install @exercism/codemirror-lang-euphoria
+```
+
+Exercism's Euphoria editor calls `euphoria()`:
+
+```javascript
+import {EditorView, basicSetup} from "codemirror"
+import {euphoria} from "@exercism/codemirror-lang-euphoria"
+
+new EditorView({
+  parent: document.body,
+  doc: `include std/io.e\nputs(1, "Hello, World!\\n")\n`,
+  extensions: [basicSetup, euphoria()]
+})
+```
+
 The rest of this README is upstream's.
 
 ## @codincod/codemirror-lang-euphoria
@@ -119,8 +138,7 @@ Phix tree holds the whole compiler, its builtins and its demos, including files
 that keep C and assembler beside the Phix for reference. Ordinary programs, of
 the kind an editor is usually shown, are the Rosetta rows.
 
-The corpora do not ship with this package. Both are somebody else's, so
-`npm run corpus` takes the path to your own checkout.
+The corpora do not ship with this package, because both are somebody else's.
 
 ## What a tokenizer has to settle
 
@@ -229,3 +247,11 @@ often as whole files, so a bare statement, a lone declaration and a routine cut
 off halfway all parse. A line holding nothing but `...` parses too: Phix writes
 one where a parameter list goes on, and a published snippet writes one where the
 code it left out went.
+
+## Building and testing
+
+```
+npm install   # installs the dependencies and builds the package into dist/
+npm run build # generates the parser and builds the package again
+npm test      # builds, then runs the tests
+```
