@@ -1,3 +1,10 @@
+## 1.0.0
+
+This is Exercism's first release of the package, published as
+`@exercism/codemirror-lang-euphoria`. It adds completion of the names in scope,
+snippets and the standard libraries, and highlights a call through a namespace
+as a call.
+
 ## 0.1.0 (2026-08-09)
 
 First release.
