@@ -1,67 +1,24 @@
 # @exercism/codemirror-lang-euphoria
 
-This is Exercism's fork of
-[@codincod/codemirror-lang-euphoria](https://codeberg.org/reeven/codemirror-lang-euphoria),
-written by CodinCod. Exercism uses it for Euphoria in the editor on
-[exercism.org](https://exercism.org). Our changes are on the `main`
-branch.
-
-The fork adds completion for the names declared in the file, each where it is
-in scope. It also adds snippets, and completion for the public routines, types and constants of
-OpenEuphoria's standard libraries. The common libraries (such as
-`std/sequence.e`, `std/math.e` and `std/text.e`) are always offered. The others
-(such as `std/map.e` and `std/regex.e`) are offered once the file includes
-them. After a namespace such as `map:` or `stdseq:`, or one set with
-`include ... as`, it offers only that library's names, and after `include` it
-offers the library paths. Completion is switched off inside strings and comments, and
-while a new name is being typed. The fork also colours a call through a
-namespace, such as `map:put(...)`, as a call.
-
-The package exports `euphoria()` and `phix()` (Phix is a related language that
-the grammar also reads). Both include two completion sources:
-`euphoriaCompletion` (keywords, snippets, built-ins and the standard libraries)
-and `localCompletionSource` (the names declared in the file). The package also
-exports `euphoriaLanguage`, `phixLanguage`, `snippets`, `libraries` and `parser`.
-
-## Install
-
-```
-npm install @exercism/codemirror-lang-euphoria
-```
-
-Exercism's Euphoria editor calls `euphoria()`:
-
-```javascript
-import {EditorView, basicSetup} from "codemirror"
-import {euphoria} from "@exercism/codemirror-lang-euphoria"
-
-new EditorView({
-  parent: document.body,
-  doc: `include std/io.e\nputs(1, "Hello, World!\\n")\n`,
-  extensions: [basicSetup, euphoria()]
-})
-```
-
-The rest of this README is upstream's.
-
-## @codincod/codemirror-lang-euphoria
-
-[ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-euphoria/src/branch/master/CHANGELOG.md) ]
+[ [**CHANGELOG**](CHANGELOG.md) ]
 
 This package implements Euphoria and Phix language support for the
 [CodeMirror](https://codemirror.net/) code editor, using a
 [Lezer](https://lezer.codemirror.net/) grammar written for this package.
+Exercism uses it in the Euphoria editor on [exercism.org](https://exercism.org).
 
 Neither language had a grammar anywhere. There is no Lezer parser, no
 tree-sitter grammar and no CodeMirror 5 stream mode for either, so a `.exw` file
 in an editor was plain text, or at best the comments and strings a generic
 fallback could find.
 
-Written in part for [CodinCod](https://codincod.com/), a competitive coding
-platform, where it colours the editor people solve puzzles in.
+This code is released under an [MIT license](LICENSE).
 
-This code is released under an
-[MIT license](https://codeberg.org/reeven/codemirror-lang-euphoria/src/branch/master/LICENSE).
+## Install
+
+```
+npm install @exercism/codemirror-lang-euphoria
+```
 
 ## Usage
 
@@ -92,7 +49,39 @@ end for
 ```
 
 Import `euphoria()` instead for Euphoria. The two are one grammar under two
-dialects; the section below says what the dialect decides.
+dialects; [One package, two languages](#one-package-two-languages) says what
+the dialect decides.
+
+Exercism's Euphoria editor calls `euphoria()`:
+
+```javascript
+import {EditorView, basicSetup} from "codemirror"
+import {euphoria} from "@exercism/codemirror-lang-euphoria"
+
+new EditorView({
+  parent: document.body,
+  doc: `include std/io.e\nputs(1, "Hello, World!\\n")\n`,
+  extensions: [basicSetup, euphoria()]
+})
+```
+
+## Completion
+
+Completion offers keywords, snippets and built-ins, and the names declared in
+the file, each where it is in scope. It also offers the public routines, types
+and constants of OpenEuphoria's standard libraries. The common libraries (such
+as `std/sequence.e`, `std/math.e` and `std/text.e`) are always offered. The
+others (such as `std/map.e` and `std/regex.e`) are offered once the file
+includes them. After a namespace such as `map:` or `stdseq:`, or one set with
+`include ... as`, it offers only that library's names, and after `include` it
+offers the library paths. Completion is switched off inside strings and
+comments, and while a new name is being typed.
+
+The package exports `euphoria()` and `phix()`. Both include two completion
+sources: `euphoriaCompletion` (keywords, snippets, built-ins and the standard
+libraries) and `localCompletionSource` (the names declared in the file). The
+package also exports `euphoriaLanguage`, `phixLanguage`, `snippets`,
+`libraries` and `parser`.
 
 ## One package, two languages
 
@@ -231,6 +220,9 @@ conditional operator, and `a?b:c` is both. The conditional wins, because a
 branch is rarely a qualified name and a qualified name is common everywhere
 else. Outside a conditional nothing changes: `math:floor(x)` reads as it should.
 
+**A call through a namespace is a call.** `map:put(...)` is coloured as a
+call, the same as `put(...)`.
+
 ## What the tree does not say
 
 **A call is not made on a value.** `f(a)(b)` does not parse, because closing the
@@ -255,3 +247,8 @@ npm install   # installs the dependencies and builds the package into dist/
 npm run build # regenerates the parser, then rebuilds the package
 npm test      # builds the package, then runs the tests
 ```
+
+## Contributing
+
+Please read about how to [contribute to Exercism](https://exercism.org/docs/building).
+Be sure to read the Exercism [Code of Conduct](https://exercism.org/docs/using/legal/code-of-conduct).
