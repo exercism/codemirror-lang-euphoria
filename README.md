@@ -3,24 +3,25 @@
 This is Exercism's fork of
 [@codincod/codemirror-lang-euphoria](https://codeberg.org/reeven/codemirror-lang-euphoria),
 written by CodinCod. Exercism uses it for Euphoria in the editor on
-[exercism.org](https://exercism.org). Our changes are on the `exercism`
-branch, and `master` follows upstream.
+[exercism.org](https://exercism.org). Our changes are on the `main`
+branch.
 
 The fork adds completion for the names declared in the file, each where it is
-in scope. It adds snippets, and the public routines, types and constants of
+in scope. It also adds snippets, and completion for the public routines, types and constants of
 OpenEuphoria's standard libraries. The common libraries (such as
 `std/sequence.e`, `std/math.e` and `std/text.e`) are always offered. The others
 (such as `std/map.e` and `std/regex.e`) are offered once the file includes
 them. After a namespace such as `map:` or `stdseq:`, or one set with
 `include ... as`, it offers only that library's names, and after `include` it
-offers the library paths. Nothing is offered inside strings and comments, or
+offers the library paths. Completion is switched off inside strings and comments, and
 while a new name is being typed. The fork also colours a call through a
 namespace, such as `map:put(...)`, as a call.
 
-The package exports `euphoria()` and `phix()`, which include both completion
-sources, `euphoriaLanguage`, `phixLanguage`, `euphoriaCompletion` (keywords,
-snippets, built-ins and the standard libraries), `localCompletionSource` (the
-names declared in the file), `snippets`, `libraries` and `parser`.
+The package exports `euphoria()` and `phix()` (Phix is a related language that
+the grammar also reads). Both include two completion sources:
+`euphoriaCompletion` (keywords, snippets, built-ins and the standard libraries)
+and `localCompletionSource` (the names declared in the file). The package also
+exports `euphoriaLanguage`, `phixLanguage`, `snippets`, `libraries` and `parser`.
 
 The rest of this README is upstream's.
 
