@@ -1,6 +1,6 @@
 {
   "name": "@exercism/codemirror-lang-euphoria",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Euphoria and Phix language support for the CodeMirror code editor",
   "keywords": [
     "codemirror",
@@ -47,7 +47,7 @@
   "homepage": "https://github.com/exercism/codemirror-lang-euphoria",
   "repository": {
     "type": "git",
-    "url": "https://github.com/exercism/codemirror-lang-euphoria"
+    "url": "git+https://github.com/exercism/codemirror-lang-euphoria.git"
   },
   "bugs": {
     "url": "https://github.com/exercism/codemirror-lang-euphoria/issues"
