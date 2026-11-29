@@ -1,6 +1,6 @@
 {
   "name": "@exercism/codemirror-lang-euphoria",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Euphoria and Phix language support for the CodeMirror code editor",
   "keywords": [
     "codemirror",
@@ -23,16 +23,13 @@
   "sideEffects": false,
   "files": [
     "dist",
-    "src"
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "rm -rf dist && lezer-generator src/euphoria.grammar -o src/parser.js && cm-buildhelper src/euphoria.ts",
     "build-debug": "lezer-generator src/euphoria.grammar --names -o src/parser.js && cm-buildhelper src/euphoria.ts",
     "prepare": "npm run build",
-    "test": "npm run build && node --test \"test/*.test.ts\"",
-    "measure": "npm run build && node ../lezer-survey/src/cli.ts measure --group parent",
-    "fuzz": "npm run build && node ../lezer-survey/src/cli.ts fuzz",
-    "gaps": "npm run build && node ../lezer-survey/src/cli.ts gaps --group parent"
+    "test": "npm run build && node --test \"test/*.test.ts\""
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.0.0",
@@ -51,5 +48,11 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/exercism/codemirror-lang-euphoria"
+  },
+  "bugs": {
+    "url": "https://github.com/exercism/codemirror-lang-euphoria/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
